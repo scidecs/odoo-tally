@@ -140,6 +140,17 @@ class TallyInstance(models.Model):
         help="Allow Tally quantities to create Odoo inventory valuation entries for automated-"
              "valuation product categories. Keep disabled when financial opening balances are "
              "also migrated, otherwise stock value can be counted twice.")
+    post_stock_valuation = fields.Boolean(
+        string="Book Tally Stock Value", default=True,
+        help="Mirror Tally's periodic stock valuation in the books: an opening stock entry "
+             "on the books-from date and a month-end closing stock adjustment (reversed on "
+             "the 1st of the next month), so Odoo's balance sheet and profit match Tally's. "
+             "Skipped automatically when Odoo's own real-time valuation is used.")
+    currency_id = fields.Many2one(related="company_id.currency_id", string="Currency")
+    tally_opening_stock_value = fields.Monetary(
+        string="Tally Opening Stock", currency_field="currency_id", readonly=True)
+    tally_closing_stock_value = fields.Monetary(
+        string="Tally Closing Stock", currency_field="currency_id", readonly=True)
     inbound_quarantine_threshold = fields.Integer(
         string="Inbound Quarantine Attempts", default=3,
         help="After this many failures of the same Tally record revision, quarantine it and "
@@ -278,6 +289,10 @@ class TallyInstance(models.Model):
                     direction, enabled = direction_for_source(sot), False
             else:
                 direction = direction_for_source(sot)
+            if model and model not in self.env:
+                # e.g. account.group, removed in Odoo 20: keep the row visible
+                # but off, so nothing is quarantined for a model that is gone.
+                enabled = False
             commands.append((0, 0, {
                 "entity": entity,
                 "odoo_model_name": model,
@@ -290,36 +305,77 @@ class TallyInstance(models.Model):
             self.write({"entity_config_ids": commands})
         return True
 
+    def _tally_open_companies(self):
+        """Direct mode: ``[(name, books_from_date_or_None)]`` of companies open in Tally."""
+        from ..services import tally_xml_builder
+        root = self._tally_export(tally_xml_builder.build_collection_export(
+            "Company", fetch_fields="Name,BooksFrom,StartingFrom"), timeout=15)
+        out = []
+        for c in root.iter("COMPANY"):
+            name = (c.get("NAME") or c.findtext("NAME") or "").strip()
+            if not name:
+                continue
+            raw = (c.findtext("BOOKSFROM") or c.findtext("STARTINGFROM") or "").strip()
+            books = None
+            if len(raw) == 8 and raw.isdigit():
+                try:
+                    books = fields.Date.to_date("%s-%s-%s" % (raw[:4], raw[4:6], raw[6:]))
+                except ValueError:
+                    books = None
+            if name not in [n for n, _b in out]:
+                out.append((name, books))
+        return out
+
+    def _check_tally_company(self):
+        """Direct mode: reach Tally, confirm the configured company is open.
+
+        Fills the company name when Tally has exactly one company open and none
+        was entered, and records the books-from date. Returns (ok, message).
+        """
+        self.ensure_one()
+        try:
+            companies = self._tally_open_companies()
+        except Exception as e:
+            self._set_status(False)
+            return False, _("%(err)s. Check that TallyPrime is "
+                            "running, that F1 > Settings > Connectivity has 'TallyPrime acts as' "
+                            "set to Server (or Both) on port %(port)s, and that this server can "
+                            "reach that address.", err=str(e).rstrip("."),
+                            port=self.tally_port or 9000)
+        names = [n for n, _b in companies]
+        if not names:
+            return False, _("Tally answered but has no company open. Open the company in "
+                            "TallyPrime (Alt+F3 > Select Company) and check again.")
+        if not self.tally_company and len(names) == 1:
+            self.tally_company = names[0]
+        match = next((n for n in names if n.strip().lower() == (self.tally_company or "").strip().lower()), None)
+        if not match:
+            return False, _("Tally is reachable. Companies open in Tally: %(open)s. Enter one of "
+                            "these names exactly in 'Tally Company'.", open=", ".join(names))
+        self._set_status(True)
+        vals = {"tally_company": match}
+        books = dict(companies).get(match)
+        if books:
+            vals["tally_books_from"] = books
+        self.write(vals)
+        return True, _("Connected to Tally at %(url)s. Company '%(co)s' is open%(books)s.",
+                       url=self._tally_endpoint()["url"], co=match,
+                       books=(_(", books begin %s") % books) if books else "")
+
     def action_test_connection(self):
         self.ensure_one()
         if self.connection_mode == "direct":
-            from ..services import tally_transport, tally_xml_builder, tally_xml_parser
-            try:
-                ep = self._tally_endpoint()
-                xml = tally_xml_builder.build_collection_export("Company", company_name=self.tally_company)
-                resp = tally_transport.post_xml(ep["url"], xml, auth=ep["auth"], extra_headers=ep["headers"], verify=ep["verify"], timeout=5)
-                root = tally_xml_parser.parse_tally_xml_root(resp)
-                return {
-                    "type": "ir.actions.client",
-                    "tag": "display_notification",
-                    "params": {
-                        "title": _("Connection Successful"),
-                        "message": _("Successfully connected directly to Tally gateway at %s.", ep["url"]),
-                        "type": "success",
-                        "sticky": False,
-                    },
-                }
-            except Exception as e:
-                return {
-                    "type": "ir.actions.client",
-                    "tag": "display_notification",
-                    "params": {
-                        "title": _("Connection Failed"),
-                        "message": _("Could not reach Tally at %s: %s", self._tally_endpoint()["url"], str(e)),
-                        "type": "danger",
-                        "sticky": True,
-                    },
-                }
+            ok, message = self._check_tally_company()
+            return {
+                "type": "ir.actions.client",
+                "tag": "display_notification",
+                "params": {
+                    "title": _("Connection Successful") if ok else _("Connection Failed"),
+                    "message": message,
+                    "type": "success" if ok else "danger",
+                    "sticky": not ok,
+                },
+            }
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
@@ -894,7 +950,13 @@ class TallyInstance(models.Model):
             records = parser_map[key](tally_xml_parser.parse_tally_xml_root(raw))
         if not records:
             return 0
-        return (engine.process_inbound_batch(key, records) or {}).get("processed", 0)
+        processed = (engine.process_inbound_batch(key, records) or {}).get("processed", 0)
+        if key == "stock_item":
+            def total(field):
+                return round(sum(abs(float(r.get(field) or 0.0)) for r in records), 2)
+            self.write({"tally_opening_stock_value": total("opening_value"),
+                        "tally_closing_stock_value": total("closing_value")})
+        return processed
 
     def _direct_pull(self, include_vouchers=True):
         """Pull masters and vouchers from Tally (direct mode, no agent)."""
@@ -914,6 +976,13 @@ class TallyInstance(models.Model):
                 self.env["tally.sync.log"].log(
                     self, "tally_to_odoo", key if key != "vouchers" else "journal", "error",
                     "Pull failed for %s: %s" % (key, e))
+        # After vouchers, so the closing stock lands on the latest month end.
+        try:
+            with self.env.cr.savepoint():
+                engine._sync_stock_valuation()
+        except Exception as e:
+            self.env["tally.sync.log"].log(self, "tally_to_odoo", "stock_item", "error",
+                                           "Stock valuation entry failed: %s" % e)
         return pulled
 
     def _outbound_entities(self):
@@ -1067,8 +1136,35 @@ class TallyInstance(models.Model):
                     self, False, False, "warning",
                     _("Could not auto-install l10n_in module: %s") % e)
 
-        msg = _("Indian Localization configured · Company: %s · Currency: INR (₹) · Country: India%s") % (
-            company.name, " · l10n_in module installed" if installed_l10n else ""
+        # 4. Load the Indian chart of accounts and GST taxes on this company.
+        # Installing l10n_in alone leaves a company that already had another
+        # chart (e.g. the generic one) without Odoo's GST taxes, so GST returns
+        # have nothing to report on. Odoo only allows a chart switch before the
+        # company has journal entries.
+        chart_note = ""
+        if getattr(company, "chart_template", None) != "in" and "account.chart.template" in self.env:
+            if self.env["account.move"].sudo().search_count([("company_id", "=", company.id)]):
+                chart_note = _(" · Indian chart NOT loaded: the company already has journal entries "
+                               "(load it on a fresh company before the first Tally import)")
+                self.env["tally.sync.log"].log(self, False, False, "warning", chart_note.strip(" ·"))
+            else:
+                try:
+                    self.env["account.chart.template"].try_loading("in", company, install_demo=False)
+                    chart_note = _(" · Indian chart of accounts and GST taxes loaded")
+                except Exception as e:
+                    chart_note = _(" · Indian chart could not be loaded: %s") % e
+                    self.env["tally.sync.log"].log(self, False, False, "warning", chart_note.strip(" ·"))
+
+        if not company.state_id:
+            # GST needs the company's state (place of supply); Odoo 18 refuses to
+            # post Indian invoices without it.
+            state_note = _("Set the company's State in its address before importing from Tally: "
+                           "GST place of supply depends on it.")
+            self.env["tally.sync.log"].log(self, False, False, "warning", state_note)
+            chart_note += " · " + state_note
+
+        msg = _("Indian Localization configured · Company: %s · Currency: INR (₹) · Country: India%s%s") % (
+            company.name, " · l10n_in module installed" if installed_l10n else "", chart_note
         )
         self.env["tally.sync.log"].log(self, False, False, "success", msg)
         self.message_post(body=msg)

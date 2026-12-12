@@ -1,0 +1,71 @@
+name: CI
+
+# Every pull request and push to a release branch must pass these checks
+# before it is merged or published to the Odoo Apps store.
+on:
+  pull_request:
+  push:
+    branches: ["18.0", "19.0", "20.0", "main"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Stage checks and XML unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Stage checks (code, XML, manifest, store page, release notes)
+        run: bash scripts/run_stage_checks.sh
+      - name: Tally XML unit tests
+        run: python -m unittest discover -s tests -v
+
+  odoo:
+    name: Odoo post-install tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: addons
+      - name: Odoo series from the manifest
+        id: series
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import ast
+          s = open("addons/tally_integration/__manifest__.py").read()
+          print("version=" + ast.literal_eval(s[s.index("{"):])["version"][:4])
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch Odoo ${{ steps.series.outputs.version }}
+        run: git clone --depth 1 --branch "${{ steps.series.outputs.version }}" https://github.com/odoo/odoo.git odoo
+      - name: Install Odoo dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libldap2-dev libsasl2-dev libpq-dev
+          pip install -q wheel setuptools
+          pip install -q -r odoo/requirements.txt
+      - name: Install the module with the Indian localisation and run its tests
+        env:
+          PGPASSWORD: odoo
+        run: |
+          python odoo/odoo-bin --addons-path=odoo/addons,addons \
+            --db_host=localhost --db_user=odoo --db_password=odoo -d ci \
+            -i l10n_in,tally_integration --test-enable --test-tags /tally_integration \
+            --stop-after-init --log-level=test --without-demo=all 2>&1 | tee odoo.log
+          grep -q "0 failed, 0 error(s)" odoo.log
