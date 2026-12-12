@@ -14,6 +14,7 @@ class TestTallyAccountingControls(TransactionCase):
         super().setUpClass()
         cls.env["tally.instance"].search([("active", "=", True)]).write({"active": False})
         cls.instance = cls.env["tally.instance"].create({
+            "odoo_role": "full",  # these tests cover Odoo keeping the books
             "name": "Controls Test Tally",
             "company_id": cls.env.company.id,
             "tally_company": "Controls Co",
