@@ -95,6 +95,7 @@ class TestTallyIntegrity(TransactionCase):
         super().setUpClass()
         cls.env["tally.instance"].search([("active", "=", True)]).write({"active": False})
         cls.instance = cls.env["tally.instance"].create({
+            "odoo_role": "full",  # these tests cover Odoo keeping the books
             "name": "Integrity Test Tally",
             "company_id": cls.env.company.id,
             "tally_company": "Integrity Co",
@@ -341,6 +342,7 @@ class TestTallyIntegrity(TransactionCase):
     def test_shared_partner_goes_to_every_company_tally(self):
         company_b = self.env["res.company"].create({"name": "Integrity Company B"})
         instance_b = self.env["tally.instance"].create({
+            "odoo_role": "full",  # these tests cover Odoo keeping the books
             "name": "Company B Tally", "company_id": company_b.id, "tally_company": "B Co"})
         self.env["tally.entity.config"].create({
             "instance_id": instance_b.id, "entity": "ledger", "enabled": True,
@@ -380,6 +382,7 @@ class TestTallyIntegrity(TransactionCase):
         company_b = self.env["res.company"].create({"name": "Codes Company B"})
         self.env["account.chart.template"].try_loading("generic_coa", company_b, install_demo=False)
         instance_b = self.env["tally.instance"].create({
+            "odoo_role": "full",  # these tests cover Odoo keeping the books
             "name": "Codes B Tally", "company_id": company_b.id, "tally_company": "B", "auto_post": True,
             "tally_ledger_index": self.instance.tally_ledger_index})
         self.env["tally.entity.config"].create({
