@@ -20,6 +20,7 @@ class TestTallySyncEngine(TransactionCase):
             ("company_id", "=", cls.env.company.id), ("active", "=", True),
         ]).write({"active": False})
         cls.instance = cls.env["tally.instance"].create({
+            "odoo_role": "full",  # these tests cover Odoo keeping the books
             "name": "Automated Test Tally",
             "company_id": cls.env.company.id,
             "tally_company": "Automated Test Company",
