@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 import logging
 import secrets
 
@@ -31,11 +31,11 @@ class TallyInstance(models.Model):
     )
     tally_port = fields.Integer(string="Tally Port", default=9000)
     connection_mode = fields.Selection(
-        [("direct", "Direct — Odoo connects to Tally (no agent)"),
+        [("direct", "Direct â€” Odoo connects to Tally (no agent)"),
          ("agent", "On-prem agent relays")],
         string="Connection Mode", default="direct", required=True, tracking=True,
         help="Direct: Odoo's scheduled job opens an HTTP connection to Tally's gateway "
-             "(use when Odoo can reach Tally over LAN / VPN / tunnel) — no extra process. "
+             "(use when Odoo can reach Tally over LAN / VPN / tunnel) â€” no extra process. "
              "Agent: a thin on-prem process relays over outbound HTTPS (use on Odoo.sh when "
              "the Tally LAN is otherwise unreachable).")
     tally_protocol = fields.Selection(
@@ -109,12 +109,12 @@ class TallyInstance(models.Model):
     odoo_edition = fields.Char(string="Odoo Edition", compute="_compute_odoo_edition")
     odoo_role = fields.Selection(
         [("full", "Odoo keeps the books (two-way)"),
-         ("operational", "Tally keeps the books (Odoo → Tally)")],
+         ("operational", "Tally keeps the books (Odoo â†’ Tally)")],
         string="Odoo Role", required=True, tracking=True,
         default=lambda self: self._default_odoo_role(),
         help="Full: Odoo has accounting; two-way sync. Operational: Odoo is the front "
              "office (sales/inventory) and Tally is the accounting system, so financial "
-             "data is pushed Odoo → Tally. Defaults to Operational on Odoo Community.")
+             "data is pushed Odoo â†’ Tally. Defaults to Operational on Odoo Community.")
     tally_inventory = fields.Selection(
         [("with_inventory", "Accounts with Inventory"),
          ("accounts_only", "Accounts only")],
@@ -609,7 +609,7 @@ class TallyInstance(models.Model):
             return False
 
     def _direct_pull(self, include_vouchers=True):
-        """Pull masters (and optionally Day Book vouchers) from Tally directly — no agent.
+        """Pull masters (and optionally Day Book vouchers) from Tally directly â€” no agent.
 
         Idempotent: re-pulling updates existing records via the identity map and is
         echo-suppressed, so a scheduled full pull is safe.
@@ -727,7 +727,7 @@ class TallyInstance(models.Model):
         if inr_currency:
             inr_currency.write({
                 "active": True,
-                "symbol": "₹",
+                "symbol": "â‚¹",
                 "currency_unit_label": "Rupees",
                 "currency_subunit_label": "Paise",
                 "rounding": 0.01,
@@ -736,7 +736,7 @@ class TallyInstance(models.Model):
         else:
             inr_currency = Currency.create({
                 "name": "INR",
-                "symbol": "₹",
+                "symbol": "â‚¹",
                 "currency_unit_label": "Rupees",
                 "currency_subunit_label": "Paise",
                 "rounding": 0.01,
@@ -768,8 +768,8 @@ class TallyInstance(models.Model):
                     self, False, False, "warning",
                     _("Could not auto-install l10n_in module: %s") % e)
 
-        msg = _("Indian Localization configured · Company: %s · Currency: INR (₹) · Country: India%s") % (
-            company.name, " · l10n_in module installed" if installed_l10n else ""
+        msg = _("Indian Localization configured Â· Company: %s Â· Currency: INR (â‚¹) Â· Country: India%s") % (
+            company.name, " Â· l10n_in module installed" if installed_l10n else ""
         )
         self.env["tally.sync.log"].log(self, False, False, "success", msg)
         self.message_post(body=msg)
@@ -862,7 +862,7 @@ class TallyInstance(models.Model):
                     guid = (m.tally_guid or "").lower()
                     mid = str(m.tally_masterid or "")
                     if not guid or guid.startswith("odoo_"):
-                        continue  # synthetic id — cannot judge deletion
+                        continue  # synthetic id â€” cannot judge deletion
                     if guid not in live_ids and mid not in live_ids:
                         orphaned_mappings.append(m)
 
@@ -918,7 +918,7 @@ class TallyInstance(models.Model):
 
     def _guard_environment(self):
         """Staging/DB-copy bleed guard: disable sync if the database was cloned."""
-        current = self.env["ir.config_parameter"].sudo().get_param("database.uuid")
+        current = self.env["ir.config_parameter"].sudo().get_str("database.uuid")
         for inst in self:
             if not inst.db_uuid:
                 inst.db_uuid = current
@@ -984,3 +984,4 @@ class TallyInstance(models.Model):
             if old:
                 old.unlink()
         return True
+
