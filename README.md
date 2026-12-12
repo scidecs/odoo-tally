@@ -12,10 +12,12 @@ monitoring, and poison-record quarantine.
 The code is free under LGPL-3. Scidecs charges only when an organization chooses professional
 discovery, configuration, migration, training, support, or customization.
 
-> Release position (1.2.0): live integrity matrix passed on Odoo 18, 19 and 20 against TallyPrime —
-> every Tally ledger balance equal to Odoo after two-way edits, cancellations, renames, onboarding
-> and multi-company runs. Customer-specific UAT with `scripts/integrity/` remains mandatory before
-> unattended production operation.
+> Release position (1.3.0): on Odoo 18, 19 and 20, a live TallyPrime company imported with the
+> Indian chart and Odoo's restrictive audit trail on ties out to Tally at every month end of the
+> year (61 of 61 ledgers, GST tags, closing stock, profit), and the two-way matrix keeps every
+> Tally ledger equal to Odoo after edits, cancellations, renames, onboarding and multi-company
+> runs. Customer-specific UAT with `scripts/integrity/` remains mandatory before unattended
+> production operation.
 
 ## Why this exists — AIDA summary
 
@@ -154,15 +156,21 @@ in [Installation and Operations](Docs/INSTALLATION_AND_OPERATIONS.md).
 
 ## Validation status
 
-Release 1.2.0 passes, on each of Odoo 18, 19 and 20:
+Release 1.3.0 passes, on each of Odoo 18, 19 and 20:
 
-- Python compilation, XML/manifest checks and cross-version guards.
-- 8 standalone XML transformation tests and 48 Odoo post-install tests with zero failures.
-- A live integrity matrix against TallyPrime (12 runs, 45 audit steps, 0 issues): both systems new
-  with edits, cancellations and renames on both sides; Tally in use with Odoo new; Odoo in use with
-  Tally new; two Odoo companies with two Tally companies. Every audit compares every Tally ledger
-  closing balance with Odoo and repeats a sync cycle that must change nothing.
-- The on-premise agent end to end, and the upgrade migration from 19.0.1.1.0.
+- Python compilation, XML/manifest checks and cross-version guards (also run by GitHub Actions on
+  every pull request, with the Odoo post-install tests).
+- 61 Odoo post-install tests with zero failures.
+- A month-end tie-out of a live TallyPrime company (Indian chart, restrictive audit trail on):
+  61 of 61 ledgers equal to Tally at all 12 month ends, nothing quarantined, all GST taxes carrying
+  GST report tags (also with a non-Indian chart), closing stock in the books and profit for the
+  year equal to Tally's. Edits and cancellations of sales, purchases and receipts keep the entry
+  and its number.
+- The live two-way matrix against TallyPrime (12 runs, 60 ledger audits, 0 differences): both
+  systems new with edits, cancellations and renames on both sides; Tally in use with Odoo new;
+  Odoo in use with Tally new; two Odoo companies with two Tally companies. Every audit compares
+  every Tally ledger closing balance with Odoo and repeats a sync cycle that must change nothing.
+- The guided **Connect to Tally** set-up end to end, and the upgrade from 1.2.0.
 
 Read [Implementation Status](Docs/IMPLEMENTATION_STATUS.md),
 [Sync Integrity Rules](Docs/SYNC_INTEGRITY_RULES.md) and [Testing and Validation](Docs/TESTING_AND_VALIDATION.md).

@@ -8,7 +8,7 @@
                 <field name="name"/>
                 <field name="tally_company"/>
                 <field name="tally_host"/>
-                <field name="tally_port"/>
+                <field name="tally_port" options="{'format': false}"/>
                 <field name="default_source"/>
                 <field name="agent_last_seen"/>
                 <field name="state" widget="badge"
@@ -26,43 +26,52 @@
         <field name="arch" type="xml">
             <form string="Tally Instance">
                 <header>
-                    <button name="action_test_connection" type="object"
-                            string="Test Connection" icon="fa-plug"/>
-                    <button name="action_pull_masters" type="object"
-                            string="Pull Masters from Tally" icon="fa-download"
-                            invisible="connection_mode != 'direct'"
+                    <!-- First time: one guided path. Afterwards: Sync Now. -->
+                    <button name="action_open_onboarding" type="object"
+                            string="Connect &amp; Import" icon="fa-rocket" class="btn-primary"
+                            invisible="last_pull"
                             groups="tally_integration.group_tally_manager"/>
                     <button name="action_sync_now" type="object"
                             string="Sync Now" icon="fa-refresh" class="btn-primary"
-                            invisible="connection_mode != 'direct'"
+                            invisible="connection_mode != 'direct' or not last_pull"
                             groups="tally_integration.group_tally_manager"/>
+                    <button name="action_test_connection" type="object"
+                            string="Test Connection" icon="fa-plug"/>
                     <button name="action_retry_quarantined" type="object"
                             string="Retry Quarantined" icon="fa-life-ring"
                             invisible="quarantine_count == 0"
                             groups="tally_integration.group_tally_manager"/>
-                    <button name="action_pull_now" type="object"
-                            string="Pull Now (Masters + Vouchers)" icon="fa-cloud-download"
-                            invisible="connection_mode != 'direct'"
-                            groups="tally_integration.group_tally_manager"/>
                     <button name="action_push_existing_odoo_data" type="object"
                             string="Push Existing Odoo Data" icon="fa-cloud-upload"
                             confirm="Queue all existing Odoo masters and posted documents for Tally?"
+                            invisible="not last_pull"
                             groups="tally_integration.group_tally_manager"/>
+                    <button name="action_open_onboarding" type="object"
+                            string="Re-run Import" icon="fa-rocket"
+                            invisible="not last_pull"
+                            groups="tally_integration.group_tally_manager"/>
+                    <!-- Individual steps of the guided import, for support use -->
+                    <button name="action_pull_masters" type="object"
+                            string="Pull Masters from Tally" icon="fa-download"
+                            invisible="connection_mode != 'direct'"
+                            groups="base.group_no_one"/>
+                    <button name="action_pull_now" type="object"
+                            string="Pull Now (Masters + Vouchers)" icon="fa-cloud-download"
+                            invisible="connection_mode != 'direct'"
+                            groups="base.group_no_one"/>
                     <button name="action_reconcile_deletions" type="object"
                             string="Reconcile Deletions" icon="fa-balance-scale"
                             invisible="connection_mode != 'direct'"
-                            groups="tally_integration.group_tally_manager"/>
+                            groups="base.group_no_one"/>
                     <button name="action_setup_indian_localization" type="object"
                             string="Configure Indian Localization (GST/INR)" icon="fa-flag"
-                            groups="tally_integration.group_tally_manager"/>
-                    <button name="action_open_onboarding" type="object"
-                            string="Start Onboarding" icon="fa-rocket"
-                            groups="tally_integration.group_tally_manager"/>
+                            groups="base.group_no_one"/>
                     <button name="action_load_default_entities" type="object"
                             string="Load Default Entities" icon="fa-magic"
-                            groups="tally_integration.group_tally_manager"/>
+                            groups="base.group_no_one"/>
                     <button name="action_generate_token" type="object"
                             string="Generate Agent Token" icon="fa-key"
+                            invisible="connection_mode != 'agent'"
                             groups="tally_integration.group_tally_manager"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,online,offline"/>
@@ -109,7 +118,7 @@
                         <group string="Tally Endpoint">
                             <field name="tally_company"/>
                             <field name="tally_host"/>
-                            <field name="tally_port"/>
+                            <field name="tally_port" options="{'format': false}"/>
                             <field name="tally_protocol"/>
                             <field name="tally_base_url" placeholder="https://acme-tally.example.com (optional; overrides host/port)"/>
                             <field name="tls_verify" invisible="tally_protocol == 'http' and not tally_base_url"/>
@@ -128,6 +137,11 @@
                             <field name="tally_educational_mode"/>
                             <field name="sync_automated_valuation_stock"
                                    invisible="tally_inventory != 'with_inventory'"/>
+                            <field name="post_stock_valuation"
+                                   invisible="tally_inventory != 'with_inventory'"/>
+                            <field name="tally_opening_stock_value" widget="monetary" invisible="not post_stock_valuation"/>
+                            <field name="tally_closing_stock_value" widget="monetary" invisible="not post_stock_valuation"/>
+                            <field name="currency_id" invisible="1"/>
                             <field name="inbound_quarantine_threshold"/>
                             <field name="default_source"/>
                             <field name="poll_interval"/>
@@ -264,9 +278,9 @@
         <field name="view_mode">kanban,list,form</field>
         <field name="search_view_id" ref="view_tally_instance_search"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Connect your first Tally instance</p>
-            <p>Define the Tally endpoint, choose the source of truth, load the entities to sync,
-               and pair the on-prem Sync Agent.</p>
+            <p class="o_view_nocontent_smiling_face">Connect your first Tally company</p>
+            <p>Use <b>Tally Prime &gt; Connect to Tally</b>: it checks the connection, sets up the
+               company and imports the chart, masters, opening balances and vouchers in order.</p>
         </field>
     </record>
 </odoo>

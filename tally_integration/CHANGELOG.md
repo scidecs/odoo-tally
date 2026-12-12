@@ -2,6 +2,91 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.0 (18.0.1.3.0 / 19.0.1.3.0 / 20.0.1.3.0) — 2026-12-12
+
+Accounting-assurance release. A live TallyPrime company was imported into Odoo 18, 19 and 20 with
+the Indian chart of accounts and Odoo's restrictive audit trail switched on, and every Tally ledger
+was compared with Odoo at each month end from April 2026 to March 2027. Every defect below was
+found that way and is now covered by an automated test.
+
+### Added
+
+- **Connect to Tally** guided setup (*Tally Prime > Connect to Tally*). It checks the gateway,
+  lists the companies open in TallyPrime and fills in the company name, reads the books-from
+  date, asks for the company's State, sets up Indian localisation, seeds the entity
+  configuration and runs the first import in dependency order (chart, masters, opening
+  balances, vouchers). A summary then lists anything that needs attention. Nothing is written
+  to Tally during the import.
+- The Tally instance form shows one main action at a time: **Connect & Import** until the first
+  import, then **Sync Now**. The individual pull and set-up steps remain available in developer
+  mode.
+- **Test Connection** confirms that the configured company is open in TallyPrime, names the open
+  companies when it is not, and sets the instance Online or Offline.
+- **Book Tally Stock Value**: the opening stock on the books-from date and the closing stock at
+  the latest month end (reversed the next day), so stock on Odoo's balance sheet and the profit
+  for the period match Tally's. Skipped automatically when Odoo's real-time valuation is used.
+  On for new connections; connections that existed before the upgrade keep it off until it is
+  switched on.
+- GST report tags on Tally tax ledgers, so Odoo's GST reports include Tally invoices. Tags are
+  copied from the matching GST tax of Odoo's Indian chart (same component, rate, use and reverse
+  charge), or taken from the Indian GST report tags when the company uses another chart. Each
+  Tally tax keeps its own Duties & Taxes account.
+- The Indian localisation step loads the Indian chart of accounts on a company that has no
+  entries yet, and warns when the company has no State.
+- A warning in the sync log when Tally carries a stock value with no quantity.
+- Entity configuration rows open in a form.
+
+### Corrected
+
+- Tally receipts and payments posted to Odoo's Outstanding Receipts/Payments account instead of
+  the Cash or Bank ledger, so Cash and Bank never matched Tally. They now post straight to the
+  journal's account through a "Tally" payment method.
+- Editing a Tally receipt renumbered it, and on Odoo 20 could move it to another journal; Odoo 20
+  created a second bank journal for a Tally bank ledger.
+- Editing or cancelling a receipt or payment failed with Odoo's restrictive audit trail, which
+  Indian companies must keep. Payments are now cancelled, never deleted.
+- Sales and purchase vouchers without a party ledger were quarantined; they are imported as
+  journal entries.
+- A Tally party named like the Odoo company overwrote the company's own address and broke GST
+  place of supply on every invoice. Company and user contacts are never matched to Tally parties
+  and never pushed to Tally as party ledgers.
+- Stock items took Tally's opening batch allocations as on-hand stock and the standard rate as
+  cost. Quantities now follow Tally's closing balance and cost its closing value.
+- A godown named like the warehouse stock location was merged into it; new godowns are created
+  under the company's own warehouse.
+- Odoo 20: account groups, which Odoo 20 no longer has, were quarantined. That entity is now off.
+
+### Upgrading
+
+1. Back up the Odoo database and the Tally company.
+2. Upgrade the module (`-u tally_integration`).
+3. Decide on **Book Tally Stock Value** (Tally instance > Sync Policy). It stays off on existing
+   connections. Switch it on when Odoo should show Tally's stock value and you do not already
+   book closing stock yourself.
+4. Run **Sync Now** once and review the sync log.
+
+### Validated
+
+- 61 Odoo post-install tests on each of Odoo 18, 19 and 20.
+- Live TallyPrime company imported on Odoo 18, 19 and 20 with the Indian chart and the
+  restrictive audit trail on: 61 of 61 ledgers equal to Tally at all 12 month ends, nothing
+  quarantined, all 12 GST taxes tagged, closing stock in the books equal to Tally's (₹606,170),
+  profit for the year equal to Tally's.
+- Edits and cancellations of sales, purchases and receipts under the audit trail keep the entry
+  and its number.
+- The guided setup run end to end against the live company.
+
+### Known limits
+
+- Godown-wise quantities follow Tally's vouchers. TallyPrime's stock item master does not give a
+  closing quantity per godown, so the remainder of an item's closing quantity is kept in the
+  main stock location.
+- The closing-stock entry is booked at the latest month end at each sync. When a whole year is
+  imported at once, earlier month ends show the opening stock value; every month synced from
+  then on keeps its own closing value.
+- Odoo's own stock moves and cost of goods sold are not created from Tally vouchers: Tally values
+  stock periodically, and the closing-stock entry mirrors that.
+
 ## 1.2.0 (18.0.1.2.0 / 19.0.1.2.0 / 20.0.1.2.0) — 2026-09-29
 
 Data-integrity release. Every item below was reproduced against a live TallyPrime gateway before
