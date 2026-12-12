@@ -43,7 +43,7 @@ class StockPicking(models.Model):
                     common = {
                         "item": move.product_id.name,
                         "rate": rate,
-                        "uom": tally_xml_builder.normalize_tally_uom(move.uom_id.name),
+                        "uom": tally_xml_builder.normalize_tally_uom(move.product_uom.name),
                     }
                     entries.extend([
                         # The OUT collection determines movement direction in

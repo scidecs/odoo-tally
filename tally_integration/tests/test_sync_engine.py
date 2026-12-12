@@ -148,7 +148,11 @@ class TestTallySyncEngine(TransactionCase):
 
     def test_odoo_owned_mapping_rejects_inbound_overwrite(self):
         self._config("uom", direction="both", source="odoo")
-        uom_vals = {"name": "Owned Unit", "relative_factor": 1.0}
+        uom_vals = {"name": "Owned Unit", "rounding": 1.0}
+        if "category_id" in self.env["uom.uom"]._fields:
+            uom_vals["category_id"] = self.env["uom.category"].create({
+                "name": "Owned Unit Category",
+            }).id
         uom = self.env["uom.uom"].create(uom_vals)
         guid = "44444444-4444-4444-4444-444444444444"
         mapping = self.env["tally.mapping"].create({
@@ -162,14 +166,15 @@ class TestTallySyncEngine(TransactionCase):
         self.assertEqual(uom.name, "Owned Unit")
         self.assertEqual(mapping.last_origin, "odoo")
 
-    def test_inbound_uom_creates_valid_odoo20_reference_unit(self):
+    def test_inbound_uom_creates_valid_odoo18_category(self):
         uom = SyncEngine(self.env, self.instance)._upsert_uom({
             "name": "Tally Boxes", "decimal_places": 2,
         })
         self.assertTrue(uom)
-        self.assertFalse(uom.relative_uom_id)
-        self.assertEqual(uom.relative_factor, 1.0)
-        self.assertEqual(uom.factor, 1.0)
+        self.assertEqual(uom.rounding, 0.01)
+        if "category_id" in uom._fields:
+            self.assertTrue(uom.category_id)
+            self.assertEqual(uom.category_id.name, "Tally unit: Tally Boxes")
 
     def test_inventory_invoice_does_not_duplicate_sales_ledger(self):
         self._config("sales", direction="both", source="tally")
@@ -314,7 +319,11 @@ class TestTallySyncEngine(TransactionCase):
     def test_outbound_master_hooks_enqueue_once(self):
         for entity in ("uom", "stock_group", "godown"):
             self._config(entity, direction="both", source="odoo")
-        uom_vals = {"name": "Cartons Test", "relative_factor": 1.0}
+        uom_vals = {"name": "Cartons Test", "rounding": 0.01}
+        if "category_id" in self.env["uom.uom"]._fields:
+            uom_vals["category_id"] = self.env["uom.category"].create({
+                "name": "Cartons Test Category",
+            }).id
         uom = self.env["uom.uom"].create(uom_vals)
         category = self.env["product.category"].create({"name": "Roundtrip Category"})
         warehouse = self.env["stock.warehouse"].search([
@@ -429,7 +438,7 @@ class TestTallySyncEngine(TransactionCase):
             "description_picking": product.name,
             "product_id": product.id,
             "product_uom_qty": 2.0,
-            "uom_id": product.uom_id.id,
+            "product_uom": product.uom_id.id,
             "location_id": source.id,
             "location_dest_id": destination.id,
         }

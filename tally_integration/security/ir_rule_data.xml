@@ -1,55 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-
-        <record id="tally_instance_company_rule" model="ir.access">
+        <record id="tally_instance_company_rule" model="ir.rule">
             <field name="name">Tally Instance: multi-company</field>
             <field name="model_id" ref="model_tally_instance"/>
-            <field name="operation">crud</field>
-            <field name="domain">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
-
-        <record id="tally_entity_config_company_rule" model="ir.access">
+        <record id="tally_entity_config_company_rule" model="ir.rule">
             <field name="name">Tally Entity Config: multi-company</field>
             <field name="model_id" ref="model_tally_entity_config"/>
-            <field name="operation">crud</field>
-            <field name="domain">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
-
-        <record id="tally_mapping_company_rule" model="ir.access">
+        <record id="tally_mapping_company_rule" model="ir.rule">
             <field name="name">Tally Mapping: multi-company</field>
             <field name="model_id" ref="model_tally_mapping"/>
-            <field name="operation">crud</field>
-            <field name="domain">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
-
-        <record id="tally_sync_log_company_rule" model="ir.access">
+        <record id="tally_sync_log_company_rule" model="ir.rule">
             <field name="name">Tally Sync Log: multi-company</field>
             <field name="model_id" ref="model_tally_sync_log"/>
-            <field name="operation">crud</field>
-            <field name="domain">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
-
-        <record id="tally_sync_queue_company_rule" model="ir.access">
+        <record id="tally_sync_queue_company_rule" model="ir.rule">
             <field name="name">Tally Sync Queue: multi-company</field>
             <field name="model_id" ref="model_tally_sync_queue"/>
-            <field name="operation">crud</field>
-            <field name="domain">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
-
-        <record id="tally_inbound_dead_letter_company_rule" model="ir.access">
+        <record id="tally_inbound_dead_letter_company_rule" model="ir.rule">
             <field name="name">Tally Inbound Quarantine: multi-company</field>
             <field name="model_id" ref="model_tally_inbound_dead_letter"/>
-            <field name="operation">crud</field>
-            <field name="domain">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
-
-        <record id="tally_discovered_company_rule" model="ir.access">
+        <record id="tally_discovered_company_rule" model="ir.rule">
             <field name="name">Tally Discovered Company: multi-company</field>
             <field name="model_id" ref="model_tally_discovered_company"/>
-            <field name="operation">crud</field>
-            <field name="domain">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
         </record>
-
     </data>
 </odoo>

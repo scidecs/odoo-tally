@@ -570,13 +570,25 @@ class SyncEngine:
         Uom = self.env["uom.uom"]
         rec = Uom.search([("name", "=ilike", name)], limit=1)
         if not rec:
-            # Odoo 20 uses relative UoM factors instead of categories
-            # and rounding. Tally does not provide a reliable conversion
-            # ratio here, so create an independent reference unit.
             vals = {
                 "name": name,
-                "relative_factor": 1.0,
+                "rounding": 1.0 / (10 ** int(data.get("decimal_places") or 0)),
             }
+            # Odoo 18 requires every UoM to belong to a category and permits
+            # only one reference UoM per category. A Tally simple unit does
+            # not carry a safe conversion ratio to an existing Odoo category,
+            # so give each imported unit its own category. Odoo 19 removed
+            # this field, therefore the guard also keeps the code portable.
+            if "category_id" in Uom._fields:
+                category_name = "Tally unit: %s" % name
+                category = self.env["uom.category"].search([
+                    ("name", "=ilike", category_name),
+                ], limit=1)
+                if not category:
+                    category = self.env["uom.category"].create({
+                        "name": category_name,
+                    })
+                vals["category_id"] = category.id
             rec = Uom.create(vals)
         return rec
 
@@ -1498,7 +1510,7 @@ class SyncEngine:
                 "description_picking": source_line.get("item") or ref,
                 "product_id": product.id,
                 "product_uom_qty": abs(float(source_line.get("qty") or 0.0)),
-                "uom_id": product.uom_id.id,
+                "product_uom": product.uom_id.id,
                 "location_id": source.id,
                 "location_dest_id": destination.id,
             }
