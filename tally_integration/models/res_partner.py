@@ -38,6 +38,13 @@ class ResPartner(models.Model):
             # company roll up into their commercial entity.
             if not self.name or self.parent_id:
                 return
+            # The company's own contact and contacts behind user logins are not
+            # trading parties: pushing them would create a party ledger named
+            # after the company (or a colleague) in Tally.
+            if self.sudo().env["res.company"].search_count([("partner_id", "=", self.id)]):
+                return
+            if self.user_ids and not (self.customer_rank or self.supplier_rank):
+                return
             from ..services import tally_xml_builder
             from .tally_outbound import enqueue, target_instances
             Mapping = self.env["tally.mapping"].sudo()
