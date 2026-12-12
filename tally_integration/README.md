@@ -14,12 +14,46 @@ customization services are available from Scidecs; no paid activation is require
 
 | Odoo | Module version | Branch |
 |---|---|---|
-| 18.0 Community / Enterprise | 18.0.1.2.0 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
-| 19.0 Community / Enterprise | 19.0.1.2.0 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
-| 20.0 Community / Enterprise | 20.0.1.2.0 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
+| 18.0 Community / Enterprise | 18.0.1.3.0 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
+| 19.0 Community / Enterprise | 19.0.1.3.0 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
+| 20.0 Community / Enterprise | 20.0.1.3.0 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
 
 Releases are validated against TallyPrime. Tally.ERP 9 exposes the same XML gateway; validate
 Tally.ERP 9 companies in UAT before go-live.
+
+## What's new in 1.3.0 (12 December 2026)
+
+An accounting-assurance release. A live TallyPrime company was imported into Odoo 18, 19 and 20
+with the Indian chart and Odoo's restrictive audit trail on, and every ledger was compared with
+Tally at each month end of the financial year.
+
+**New**
+
+- **Connect to Tally** (*Tally Prime > Connect to Tally*): a guided first set-up. It checks the
+  connection, finds the company open in TallyPrime, asks for the company's State, sets up Indian
+  localisation and imports the chart, masters, opening balances and vouchers in order, then
+  shows a summary.
+- **Book Tally Stock Value**: Tally's opening and month-end closing stock are booked in Odoo, so
+  the balance sheet and profit match Tally. On for new connections, off for existing ones until
+  you switch it on.
+- GST report tags on every Tally tax, with Odoo's Indian chart or any other chart, so Odoo's GST
+  reports include Tally invoices.
+- **Test Connection** names the companies open in Tally when the configured one is not.
+
+**Fixed**
+
+- Tally receipts and payments now post to the Cash/Bank ledger, so Cash and Bank match Tally.
+- Edits and cancellations of receipts and payments work under the restrictive audit trail and
+  keep the entry and its number.
+- Sales and purchase vouchers without a party are imported as journal entries.
+- A Tally party named like your company no longer overwrites the company's address.
+- Stock quantities and costs follow Tally's closing figures; godowns are not merged into the
+  warehouse stock location.
+- Odoo 20: no more quarantined account groups or duplicate bank journals.
+
+**Validation:** 61 automated tests on each of Odoo 18, 19 and 20. On all three, 61 of 61 Tally
+ledgers equal Odoo at all 12 month ends, nothing quarantined, every GST tax tagged, and closing
+stock and profit for the year equal to Tally's.
 
 ## What's new in 1.2.0 (29 September 2026)
 
@@ -68,17 +102,20 @@ The full history is in [CHANGELOG.md](CHANGELOG.md).
    `-u tally_integration`). Existing mappings are converted automatically.
 3. If you use the on-premise agent, replace it with `agent/tally_agent.py` from this release.
    Older agents still connect but do not receive the voucher-pull and identity fixes.
-4. Run **Sync Now** once and review the sync log before re-enabling scheduled sync.
+4. Decide on **Book Tally Stock Value** (connection > Sync Policy). It stays off on connections
+   that existed before 1.3.0.
+5. Run **Sync Now** once and review the sync log before re-enabling scheduled sync.
 
 ## Installation
 
 1. Add `tally_integration` to the addons path of your Odoo 18, 19 or 20 server.
 2. Update the Apps list and install **Odoo Tally Integration**.
-3. Create a Tally instance, run **Test Connection**, load the default entities and review the
-   direction and source of truth for each entity.
-4. Choose the onboarding path: **Pull Masters from Tally** / **Pull Now** when Tally is already in
-   use, **Push Existing Odoo Data** when Odoo is already in use.
-5. Use a backed-up test company for UAT and enable scheduled sync only after reconciliation passes.
+3. In TallyPrime, press F1 > Settings > Connectivity, set *TallyPrime acts as* to Server (or Both)
+   on port 9000, and open the company.
+4. In Odoo, open **Tally Prime > Connect to Tally**, enter the Tally PC's address and follow the
+   three steps. The first import runs in the right order and ends with a summary.
+5. When Odoo is already in use, use **Push Existing Odoo Data** on the connection afterwards.
+6. Use a backed-up test company for UAT and enable scheduled sync only after reconciliation passes.
 
 ## Supported entities
 

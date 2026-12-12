@@ -13,6 +13,7 @@ import hashlib
 import re
 import json
 import logging
+from datetime import timedelta
 try:
     from odoo import fields, _
 except ImportError:
@@ -569,7 +570,10 @@ class SyncEngine:
     def _upsert_group(self, data):
         """Upsert account.group from Tally <GROUP>."""
         name = data.get("name")
-        if not name:
+        if not name or "account.group" not in self.env:
+            # Odoo 20 has no account groups. Tally's group tree is still read for
+            # every ledger (account type, party detection), so nothing is lost by
+            # skipping the group records themselves.
             return False
         Group = self.env["account.group"]
         rec = self._mapped("account.group") or Group.search([
@@ -632,6 +636,10 @@ class SyncEngine:
             rec = Account.create(vals)
         return rec
 
+    def _company_partner_ids(self):
+        """Contacts of Odoo companies: never matched to a Tally party by name."""
+        return self.env["res.company"].sudo().with_context(active_test=False).search([]).partner_id.ids
+
     def _upsert_party_ledger(self, data):
         """Upsert res.partner from Tally Party Ledger (Debtors/Creditors) with full Indian localization."""
         name = data.get("name")
@@ -641,10 +649,15 @@ class SyncEngine:
 
         # 1. Search existing by mapping GUID
         rec = self._mapped("res.partner")
+        own = self._company_partner_ids()
+        if rec and rec.id in own:
+            # Never let a Tally party overwrite an Odoo company's own contact
+            # (its address drives GST place of supply); give it a partner of its own.
+            rec = Partner
 
         # 2. Search by GSTIN (VAT) or Name
         gstin = (data.get("gstin") or "").strip()
-        domain = [("company_id", "in", (False, self.company.id))]
+        domain = [("company_id", "in", (False, self.company.id)), ("id", "not in", own)]
         if not rec and gstin:
             rec = Partner.search(domain + ["|", ("vat", "=", gstin), ("vat", "=ilike", gstin)], limit=1)
         if not rec:
@@ -850,6 +863,27 @@ class SyncEngine:
         prod_type = "service" if is_service else "consu"
 
         rate = float(data.get("rate") or data.get("opening_rate") or data.get("closing_rate") or 0.0)
+        # Value stock the way Tally does: its closing value over its closing
+        # quantity (Tally's own costing method, e.g. average cost). The item's
+        # standard rate is only a fallback; using it made Odoo's stock value
+        # differ from Tally's Stock Summary whenever purchase costs moved.
+        try:
+            closing_qty = abs(float(data.get("closing_balance") or 0.0))
+            closing_value = abs(float(data.get("closing_value") or 0.0))
+        except (TypeError, ValueError):
+            closing_qty = closing_value = 0.0
+        if closing_qty and closing_value:
+            rate = round(closing_value / closing_qty, 6)
+        elif closing_value and not closing_qty:
+            # Tally can carry a value with no quantity (e.g. a purchase-price
+            # difference): it is in Tally's closing stock but cannot sit on a
+            # product in Odoo. Make it visible instead of dropping it silently.
+            self.env["tally.sync.log"].log(
+                self.instance, "tally_to_odoo", "stock_item", "warning",
+                _("%(item)s has a closing value of %(value).2f in Tally with no quantity. "
+                  "It is included in the booked closing stock, but no product holds it.")
+                % {"item": data.get("name"), "value": closing_value},
+                record_name=data.get("name"))
 
         vals = {
             "name": name,
@@ -922,7 +956,14 @@ class SyncEngine:
         if not default_loc:
             return
 
-        allocations = batch_allocations or []
+        allocations = [a for a in (batch_allocations or []) if float(a.get("qty") or 0.0)]
+        # Tally's stock-item master carries the OPENING godown/batch allocations
+        # but only the CLOSING total. Placing stock per godown from them is only
+        # right while they still add up to the closing balance; otherwise the
+        # opening quantity would be booked as on-hand (e.g. 100 instead of 98).
+        if allocations and abs(sum(float(a.get("qty") or 0.0) for a in allocations)
+                               - float(target_qty or 0.0)) > 0.0001:
+            allocations = []
         if allocations:
             for alloc in allocations:
                 g_name = alloc.get("godown") or "Main Location"
@@ -932,11 +973,16 @@ class SyncEngine:
 
                 target_loc = default_loc
                 if g_name and g_name != "Main Location":
-                    g_loc = Location.search([
-                        ("name", "=ilike", g_name),
-                        ("usage", "=", "internal"),
-                        ("company_id", "in", (False, self.company.id))
-                    ], limit=1)
+                    g_map = self.env["tally.mapping"].search([
+                        ("instance_id", "=", self.instance.id), ("entity", "=", "godown"),
+                        ("tally_name", "=", g_name), ("odoo_model_name", "=", "stock.location")], limit=1)
+                    g_loc = Location.browse(g_map.odoo_res_id).exists() if g_map else Location
+                    if not g_loc:
+                        g_loc = Location.search([
+                            ("name", "=ilike", g_name),
+                            ("usage", "=", "internal"),
+                            ("company_id", "in", (False, self.company.id))
+                        ]).filtered(lambda l: l != default_loc)[:1]
                     if not g_loc:
                         g_loc = Location.create({
                             "name": g_name,
@@ -1027,12 +1073,19 @@ class SyncEngine:
                 ("usage", "=", "internal"),
                 ("company_id", "in", (False, self.company.id)),
             ], limit=1)
+        warehouse = self.env["stock.warehouse"].search([("company_id", "=", self.company.id)], limit=1)
+        # A name match must not reuse a location that already stands for another
+        # Tally godown: a godown called "Stock" would otherwise land on Odoo's
+        # WH/Stock, which is Tally's "Main Location".
         rec = self._mapped("stock.location") or Location.search([
             ("name", "=", name),
-            ("company_id", "in", (False, self.company.id))
-        ], limit=1)
+            ("usage", "=", "internal"),
+            ("company_id", "in", (False, self.company.id)),
+        ]).filtered(lambda l: l != warehouse.lot_stock_id
+                    and not self._is_mapped_elsewhere(l, ("godown",)))[:1]
         if not rec:
-            parent_loc = self.env.ref("stock.stock_location_stock", raise_if_not_found=False) or Location.search([("usage", "=", "internal")], limit=1)
+            parent_loc = warehouse.lot_stock_id or Location.search([
+                ("usage", "=", "internal"), ("company_id", "in", (False, self.company.id))], limit=1)
             rec = Location.create({
                 "name": name,
                 "location_id": parent_loc.id if parent_loc else False,
@@ -1112,6 +1165,123 @@ class SyncEngine:
             account = self._account_for_ledger(
                 ledger_name, default_type="liability_current" if tax_type == "sale" else "asset_current")
             lines.write({"account_id": account.id})
+        self._apply_gst_reporting(tax, ledger_name, tax_type)
+
+    _GST_COMPONENTS = ("cgst", "sgst", "utgst", "igst", "cess", "tds", "tcs")
+
+    def _gst_component(self, text):
+        import re
+        text = (text or "").lower()
+        return next((k for k in self._GST_COMPONENTS
+                     if re.search(r"(?<![a-z])%s(?![a-z])" % k, text)), None)
+
+    def _apply_gst_tags_from_localisation(self, tax, component, reverse=False):
+        if component not in ("cgst", "sgst", "utgst", "igst", "cess"):
+            return False  # TDS/TCS are reported by section, not by these tags
+        code = "sgst" if component == "utgst" else component
+        suffix = "_rc" if reverse else ""
+        ref = self.env.ref
+        base_tag = ref("l10n_in.tax_tag_base_%s%s" % (code, suffix), raise_if_not_found=False)
+        tax_tag = ref("l10n_in.tax_tag_%s%s" % (code, suffix), raise_if_not_found=False)
+        if reverse and not (base_tag and tax_tag):
+            # Odoo 19/20 have no separate reverse-charge tags: the tax's
+            # reverse-charge flag drives the return instead.
+            base_tag = ref("l10n_in.tax_tag_base_%s" % code, raise_if_not_found=False)
+            tax_tag = ref("l10n_in.tax_tag_%s" % code, raise_if_not_found=False)
+        if not (base_tag and tax_tag):
+            return False
+        lines = tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids
+        lines.filtered(lambda l: l.repartition_type == "base").write({"tag_ids": [(6, 0, base_tag.ids)]})
+        lines.filtered(lambda l: l.repartition_type == "tax").write({"tag_ids": [(6, 0, tax_tag.ids)]})
+        vals = {}
+        if "l10n_in_reverse_charge" in tax._fields and reverse:
+            vals["l10n_in_reverse_charge"] = True
+        field = tax._fields.get("l10n_in_tax_type")
+        if field and field.store and not field.compute and "gst" in dict(field.selection or []):
+            vals["l10n_in_tax_type"] = "gst"
+        if vals:
+            tax.write(vals)
+        self.env["tally.sync.log"].log(
+            self.instance, "tally_to_odoo", "tax", "success",
+            _("GST report tags %s / %s set on %s (no matching Odoo GST tax in this chart).")
+            % (base_tag.name, tax_tag.name, tax.name),
+            record_name=tax.name, odoo_model_name=tax._name, odoo_res_id=tax.id)
+        return True
+
+    def _apply_gst_reporting(self, tax, ledger_name, tax_type):
+        """Give a Tally-named tax the GST reporting set-up of the matching Odoo tax.
+
+        Each Tally tax ledger keeps its own tax and account so per-ledger GST
+        balances stay identical to Tally. Odoo's GST returns (GSTR-1, GSTR-3B) and
+        tax report, however, read the tax report tags on the repartition lines and
+        the Indian tax fields (``l10n_in_*``). Without them the invoice is left out
+        of the return. They are copied from the localisation's own tax with the
+        same component, rate and use; reverse-charge taxes only match a Tally
+        ledger that says so.
+        """
+        if not tax or tax.amount_type != "percent" or not tax.amount:
+            return
+        rep_lines = tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids
+        if rep_lines.mapped("tag_ids"):
+            return  # already set up (by the localisation or by hand)
+        component = self._gst_component(ledger_name) or self._gst_component(tax.name)
+        if not component:
+            return
+        accepted = ("sgst", "utgst") if component in ("sgst", "utgst") else (component,)
+        reverse = bool(__import__("re").search(r"reverse|\brcm\b|\brc\b", (ledger_name or "").lower()))
+        Tax = self.env["account.tax"].with_context(active_test=False)
+        # The localisation's CGST/SGST components ("9% CGST S") are children of a
+        # group tax ("18% GST S") and have no use of their own ("none"): their
+        # sale/purchase side is the group's.
+        def use_of(t):
+            if t.type_tax_use != "none":
+                return t.type_tax_use
+            parent = Tax.search([("children_tax_ids", "in", t.id)], limit=1)
+            return parent.type_tax_use if parent else "none"
+
+        candidates = Tax.search([
+            ("company_id", "=", self.company.id), ("id", "!=", tax.id),
+            ("amount_type", "=", "percent"), ("amount", "=", tax.amount),
+            ("type_tax_use", "in", (tax_type, "none")),
+        ]).filtered(lambda t: (t.invoice_repartition_line_ids | t.refund_repartition_line_ids).mapped("tag_ids")
+                    and use_of(t) == tax_type)
+
+        def comp_of(t):
+            return self._gst_component(t.name) or self._gst_component(t.tax_group_id.name)
+
+        def is_rc(t):
+            return bool(getattr(t, "l10n_in_reverse_charge", False)) or bool(
+                __import__("re").search(r"(?<![a-z])rc(?![a-z])", (t.name or "").lower()))
+
+        source = candidates.filtered(lambda t: comp_of(t) in accepted and is_rc(t) == reverse)[:1]
+        if not source:
+            # Custom chart without the localisation's GST taxes: use the Indian
+            # GST report tags themselves, which exist whenever l10n_in is
+            # installed, whatever chart the company uses.
+            self._apply_gst_tags_from_localisation(tax, component, reverse)
+            return
+        for doc in ("invoice_repartition_line_ids", "refund_repartition_line_ids"):
+            src_lines, dst_lines = source[doc], tax[doc]
+            for rtype in ("base", "tax"):
+                src = src_lines.filtered(lambda l: l.repartition_type == rtype)
+                dst = dst_lines.filtered(lambda l: l.repartition_type == rtype)
+                for s_line, d_line in zip(src, dst):
+                    if s_line.tag_ids:
+                        d_line.tag_ids = [(6, 0, s_line.tag_ids.ids)]
+        vals = {}
+        for fname, field in tax._fields.items():
+            if fname.startswith("l10n_in_") and field.store and not field.related and \
+                    (not field.compute or not field.readonly) and fname in source._fields:
+                value = source[fname]
+                vals[fname] = value.id if field.type == "many2one" else value
+        if source.tax_group_id:
+            vals["tax_group_id"] = source.tax_group_id.id
+        if vals:
+            tax.write(vals)
+        self.env["tally.sync.log"].log(
+            self.instance, "tally_to_odoo", "tax", "success",
+            _("GST reporting set-up for %s copied from Odoo tax %s.") % (tax.name, source.name),
+            record_name=tax.name, odoo_model_name=tax._name, odoo_res_id=tax.id)
 
     def _find_or_create_tax(self, tax_name, rate=0.0, tax_type="sale"):
         """Find or create matching account.tax in Odoo with Indian GST & TDS support."""
@@ -1211,9 +1381,12 @@ class SyncEngine:
         if not record or record.state == "cancel":
             return
         if record._name == "account.payment":
-            if record.state != "draft":
-                record.action_draft()
-            record.action_cancel()
+            # Cancel directly: Odoo cancels a posted payment's entry in place.
+            # Resetting to draft first would make Odoo delete the draft entry,
+            # which the (legally required in India) restrictive audit trail
+            # forbids, and which loses the audit history everywhere else.
+            if record.state not in ("canceled", "cancel"):
+                record.action_cancel()
             return
         if record.state == "posted":
             record.button_draft()
@@ -1302,7 +1475,10 @@ class SyncEngine:
         date_str = data.get("date")
         partner_name = data.get("party_ledger")
         is_purchase_side = move_type in ("in_invoice", "in_refund")
-        if partner_name and self._ledger_info(partner_name) and not self._is_party_ledger(partner_name):
+        if not partner_name or (self._ledger_info(partner_name) and not self._is_party_ledger(partner_name)):
+            # No party at all (an accounting-mode voucher booked only to general
+            # ledgers) is booked line for line too: an Odoo invoice needs a
+            # customer/vendor, and inventing one would misstate the party ledgers.
             # Cash/bank sale or purchase (Dr Cash / Cr Sales): there is no customer
             # or vendor to invoice, so the voucher is booked line for line.
             return self._upsert_journal_voucher(data)
@@ -1508,6 +1684,27 @@ class SyncEngine:
         self._repost(move, counterparts, force=was_posted)
         return move
 
+    def _is_cash_ledger(self, name):
+        """Cash-in-Hand ledgers by their Tally group; by name when it is unknown."""
+        info = self.instance._get_ledger_index().get((name or "").strip().lower()) or {}
+        chain = info.get("chain") or []
+        if chain:
+            return "cash-in-hand" in chain
+        return "cash" in (name or "").lower()
+
+    def _cash_journal_type(self, journal, name):
+        """Odoo 20 opens a *bank* journal for every new cash account; a Tally
+        Cash-in-Hand ledger belongs in a cash journal. Only changed while the
+        journal is still empty."""
+        if journal.type == "bank" and self._is_cash_ledger(name) and not \
+                self.env["account.move"].search_count([("journal_id", "=", journal.id)]):
+            try:
+                with self.env.cr.savepoint():
+                    journal.write({"type": "cash"})
+            except Exception as e:
+                _logger.info("Journal %s kept as bank: %s", journal.display_name, e)
+        return journal
+
     def _find_or_create_bank_journal(self, name):
         """Find or create matching account.journal for bank/cash ledger."""
         if not name:
@@ -1516,12 +1713,22 @@ class SyncEngine:
         j = Journal.search([
             "|", ("name", "=ilike", name), ("default_account_id.name", "=ilike", name),
             ("company_id", "=", self.company.id)
-        ], limit=1)
+        ], order="id", limit=1)
         if j:
-            return j
+            return self._cash_journal_type(j, name)
 
         acc = self._get_or_create_account(name, default_type="asset_cash")
-        j_type = "cash" if "cash" in name.lower() else "bank"
+        if acc:
+            # Odoo 20 creates a bank journal by itself when a bank/cash account is
+            # created. Reuse it: a second journal with the same name and account
+            # made later lookups pick either one, so an edited receipt moved
+            # journal and was renumbered.
+            j = Journal.search([("default_account_id", "=", acc.id),
+                                ("company_id", "=", self.company.id),
+                                ("type", "in", ("bank", "cash"))], order="id", limit=1)
+            if j:
+                return self._cash_journal_type(j, name)
+        j_type = "cash" if self._is_cash_ledger(name) else "bank"
         # Generate code from initials/prefix
         words = "".join(c for c in name if c.isalnum())
         code_cand = (words[:4] or ("CSH" if j_type == "cash" else "BNK")).upper()
@@ -1541,6 +1748,39 @@ class SyncEngine:
             })
         except Exception:
             return self._get_or_create_journal(j_type)
+
+    def _tally_payment_method_line(self, journal, pay_type):
+        """Payment method line that books a Tally receipt/payment straight to the
+        bank/cash ledger's own account.
+
+        A Tally receipt or payment is already a cleared bank/cash entry: Tally has
+        no "outstanding" stage. Using Odoo's outstanding receipts/payments accounts
+        would leave the Cash and Bank ledgers out of step with Tally until every
+        line was bank-reconciled in Odoo, and with no outstanding account
+        configured (the Indian chart) Odoo cannot even re-post an edited payment.
+        A dedicated "Tally" line keeps payments entered in Odoo on the journal's
+        normal method lines.
+        """
+        if not journal or not journal.default_account_id or "payment_method_line_id" not in self.env["account.payment"]._fields:
+            return False
+        lines = journal.inbound_payment_method_line_ids if pay_type == "inbound" else journal.outbound_payment_method_line_ids
+        line = lines.filtered(lambda l: l.name == "Tally" and l.payment_account_id == journal.default_account_id)[:1]
+        if line:
+            return line
+        base = lines.filtered(lambda l: l.payment_method_id.code == "manual")[:1] or lines[:1]
+        if not base:
+            return False
+        try:
+            with self.env.cr.savepoint():
+                return self.env["account.payment.method.line"].create({
+                    "name": "Tally",
+                    "journal_id": journal.id,
+                    "payment_method_id": base.payment_method_id.id,
+                    "payment_account_id": journal.default_account_id.id,
+                })
+        except Exception as e:  # never block the voucher on this
+            _logger.warning("Could not create Tally payment method line on %s: %s", journal.display_name, e)
+            return False
 
     def _reconcile_payment_with_allocations(self, payment, bill_allocs):
         """Auto-reconcile payment move lines with allocated invoices/bills."""
@@ -1601,6 +1841,10 @@ class SyncEngine:
         is_supplier = ("sundry creditors" in chain) if chain else ("receipt" not in (data.get("voucher_type") or "").lower())
         partner = self._party_for_ledger(party_name) or self._get_or_create_partner(party_name, is_supplier=is_supplier)
         journal = self._find_or_create_bank_journal(other_lines[0].get("ledger"))
+        existing = self._mapped("account.payment")
+        if existing and journal and existing.journal_id != journal and \
+                existing.journal_id.default_account_id == journal.default_account_id:
+            journal = existing.journal_id  # same bank ledger: keep the payment's journal and number
         vch_num = data.get("voucher_number")
         memo_parts = [data.get("reference") or vch_num]
         if data.get("cheque_no"):
@@ -1615,6 +1859,9 @@ class SyncEngine:
             "journal_id": journal.id if journal else False,
             "company_id": self.company.id,
         }
+        method_line = self._tally_payment_method_line(journal, pay_type)
+        if method_line:
+            vals["payment_method_line_id"] = method_line.id
 
         self._retire_other_model("account.payment")
         rec = self._mapped("account.payment")
@@ -1636,6 +1883,11 @@ class SyncEngine:
 
         was_posted = False
         if rec:
+            # Writing journal_id, even unchanged, makes Odoo renumber the entry
+            # on re-post: an edit in Tally must keep the Odoo document number.
+            for key in ("journal_id", "company_id"):
+                if vals.get(key) and rec[key].id == vals[key]:
+                    vals.pop(key)
             if rec.state != "draft":
                 was_posted = rec.state not in ("cancel",)
                 rec.action_draft()
@@ -1805,6 +2057,87 @@ class SyncEngine:
         else:
             move = Move.create(vals)
         self._repost(move, counterparts, force=was_posted)
+        return move
+
+    # ------------------------------------------------------------------
+    # Periodic stock valuation (mirrors Tally's closing stock)
+    # ------------------------------------------------------------------
+    def _sync_stock_valuation(self):
+        """Book Tally's opening and closing stock value.
+
+        Tally values stock periodically: the balance sheet shows closing stock
+        and profit is sales - purchases - expenses + closing - opening stock.
+        Odoo receives the purchase and sales ledgers line for line, so without
+        these two entries its balance sheet would have no inventory and its
+        profit would differ from Tally's by the stock movement.
+
+        * Opening stock: Dr Stock-in-Hand / Cr Tally Opening Balance Equity on
+          the books-from date (Tally's ledger openings leave exactly this
+          amount on the equity counterpart).
+        * Closing stock: Dr/Cr Stock-in-Hand against Change in Stock for
+          (closing - opening) at the latest month-end with Tally activity,
+          reversed on the 1st of the next month, so every month-end that was
+          synced keeps the stock value Tally reported then.
+        """
+        inst = self.instance
+        if not getattr(inst, "post_stock_valuation", False) or inst.odoo_role == "operational":
+            return False
+        categories = self.env["product.category"].search([])
+        if any(getattr(c, "property_valuation", False) == "real_time" for c in categories):
+            return False  # Odoo's own perpetual valuation books stock; never twice
+        opening = round(inst.tally_opening_stock_value or 0.0, 2)
+        closing = round(inst.tally_closing_stock_value or 0.0, 2)
+        if not opening and not closing:
+            return False
+        stock_acc = self._get_or_create_account("Stock-in-Hand (Tally)", default_type="asset_current")
+        change_acc = self._get_or_create_account("Change in Stock (Tally)", default_type="expense_direct_cost")
+        equity_acc = self._get_or_create_account("Tally Opening Balance Equity", default_type="equity")
+        journal = self._get_or_create_journal("general")
+        open_date = inst._opening_balance_date()
+        self._upsert_valuation_entry("TALLY-OPENING-STOCK", open_date, journal,
+                                     stock_acc, equity_acc, opening, _("Opening stock (Tally)"))
+        last = self.env["account.move"].search([
+            ("company_id", "=", self.company.id), ("state", "=", "posted"),
+            ("ref", "not like", "TALLY-%STOCK%"), ("date", ">=", open_date)],
+            order="date desc", limit=1)
+        ref_date = max(last.date, open_date) if last else open_date
+        month_end = fields.Date.end_of(ref_date, "month")
+        key = month_end.strftime("%Y-%m")
+        self._upsert_valuation_entry("TALLY-CLOSING-STOCK-%s" % key, month_end, journal,
+                                     stock_acc, change_acc, closing - opening,
+                                     _("Closing stock (Tally) %s") % key)
+        self._upsert_valuation_entry("TALLY-CLOSING-STOCK-%s-REV" % key,
+                                     month_end + timedelta(days=1), journal,
+                                     stock_acc, change_acc, -(closing - opening),
+                                     _("Reversal of closing stock (Tally) %s") % key)
+        return True
+
+    def _upsert_valuation_entry(self, ref, date, journal, debit_acc, credit_acc, amount, label):
+        """Create or amend (never delete) a two-line valuation entry."""
+        Move = self.env["account.move"]
+        move = Move.search([("ref", "=", ref), ("company_id", "=", self.company.id),
+                            ("move_type", "=", "entry")], limit=1)
+        amount = round(amount, 2)
+        if move and move.state == "posted" and len(move.line_ids) == 2 and \
+                round(sum(move.line_ids.filtered(lambda l: l.account_id == debit_acc).mapped("balance")), 2) == amount:
+            return move
+        if not amount:
+            if move and move.state != "cancel":
+                self._cancel_record(move)
+            return move
+        dr, cr = (amount, 0.0) if amount > 0 else (0.0, -amount)
+        lines = [(0, 0, {"name": label, "account_id": debit_acc.id, "debit": dr, "credit": cr}),
+                 (0, 0, {"name": label, "account_id": credit_acc.id, "debit": cr, "credit": dr})]
+        vals = {"move_type": "entry", "date": date, "ref": ref, "journal_id": journal.id,
+                "company_id": self.company.id, "line_ids": lines}
+        if move:
+            if move.state != "draft":
+                move.button_draft()
+            move.line_ids.unlink()
+            move.write(vals)
+        else:
+            move = Move.create(vals)
+        move.action_post()
         return move
 
     def _upsert_stock_journal(self, data):
@@ -1986,7 +2319,8 @@ class SyncEngine:
         if not name:
             return False
         Partner = self.env["res.partner"]
-        p = Partner.search([("name", "=", name), ("company_id", "in", (False, self.company.id))], limit=1)
+        p = Partner.search([("name", "=", name), ("company_id", "in", (False, self.company.id)),
+                            ("id", "not in", self._company_partner_ids())], limit=1)
         if not p:
             p = Partner.create({
                 "name": name,
