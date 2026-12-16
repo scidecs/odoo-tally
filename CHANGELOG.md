@@ -2,6 +2,42 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.2 (18.0.1.3.2 / 19.0.1.3.2 / 20.0.1.3.2) — 2026-12-16
+
+Completes the stock corrections of 1.3.1.
+
+### Corrected
+
+- Stock kept in Tally now follows sales, purchases and Stock Journals entered in Tally on the next
+  synchronisation. Before, Odoo kept the old quantity until the stock item itself was edited in
+  Tally, because a voucher does not change the item's revision number (AlterID).
+- Units whose name and formal name are the same, such as "kg", were rejected by Tally (*DUPLICATE
+  ORIGINAL NAME*), and so were the products that use them. They are now accepted.
+- A product in a category that came with Odoo, such as "All", was rejected because the stock group
+  did not exist in Tally. A product now brings its missing stock groups with it, parents first.
+- Units and stock groups that Tally already holds are no longer sent back each time a product is.
+
+### Changed
+
+- A stock difference between Tally and Odoo is logged once, and again only when a quantity changes.
+- *Server-side AlterID Delta* no longer applies to stock items. Their closing balance, and the total
+  used for *Book Tally Stock Value*, need every item.
+
+### Upgrading
+
+- The first synchronisation after the upgrade corrects products whose stock is kept in Tally and had
+  fallen behind. Stock changed in Odoo is not touched.
+
+### Validated
+
+- 74 Odoo post-install tests on each of Odoo 18, 19 and 20.
+- Live TallyPrime on each version: purchases and sales in Odoo, bills and invoices sent to Tally,
+  sales and purchases entered only in Tally, items edited and sold out in Tally, new Odoo products
+  with units and categories unknown to Tally, and a repeated import. All quantities as expected,
+  no synchronisation errors.
+- The month-end tie-out of 1.3.0 repeated on each version: every ledger equal at all 12 month ends,
+  closing stock and profit equal to Tally's.
+
 ## 1.3.1 (18.0.1.3.1 / 19.0.1.3.1 / 20.0.1.3.1) — 2026-12-16
 
 Stock-protection release. Recommended for every company that receives or delivers goods in Odoo.

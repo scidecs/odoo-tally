@@ -11,17 +11,21 @@ from .compat import uom_decimal_places
 _logger = logging.getLogger(__name__)
 
 
-def _enqueue(record, entity, builder, company=None):
+def _enqueue(record, entity, builder, company=None, only_missing=False):
     """Build and queue one master for every instance that should receive it.
 
     ``builder(instance, guid, old_name)`` returns the TALLYMESSAGE; ``old_name``
     is the name Tally currently holds when the record is already linked, so a
     rename alters the existing Tally master instead of creating another one.
+    ``only_missing`` skips instances whose Tally already holds the master: it is
+    needed by another record, not edited itself.
     """
     from ..services import tally_xml_builder
     from .tally_outbound import enqueue, target_instances
     for instance in target_instances(record.env, entity, company):
         Mapping = record.env["tally.mapping"].sudo()
+        if only_missing and Mapping.for_record(instance, entity, record._name, record.id).tally_guid:
+            continue
         guid = Mapping.outbound_guid(instance, entity, record._name, record.id)
         old_name = Mapping.outbound_address(instance, entity, record._name, record.id).get("name")
         message = builder(instance, guid, old_name)
@@ -51,7 +55,7 @@ class UomUom(models.Model):
             self._enqueue_tally_uom()
         return result
 
-    def _enqueue_tally_uom(self):
+    def _enqueue_tally_uom(self, only_missing=False):
         from ..services import tally_xml_builder
         for record in self:
             try:
@@ -59,7 +63,8 @@ class UomUom(models.Model):
                 # Same name stock items and vouchers reference (Units -> Nos).
                 unit = tally_xml_builder.normalize_tally_uom(record.name)
                 _enqueue(record, "uom", lambda _i, guid, _old: tally_xml_builder.build_unit_xml(
-                    unit, formal_name=record.name, decimal_places=dec, guid=guid))
+                    unit, formal_name=record.name, decimal_places=dec, guid=guid),
+                    only_missing=only_missing)
             except Exception as exc:
                 _logger.warning("Tally UoM enqueue skipped for %s: %s", record.id, exc)
 
@@ -81,13 +86,13 @@ class ProductCategory(models.Model):
             self._enqueue_tally_stock_group()
         return result
 
-    def _enqueue_tally_stock_group(self):
+    def _enqueue_tally_stock_group(self, only_missing=False):
         from ..services import tally_xml_builder
         for record in self:
             try:
                 _enqueue(record, "stock_group", lambda _i, guid, old: tally_xml_builder.build_stock_group_xml(
                     record.name, parent=record.parent_id.name if record.parent_id else None,
-                    guid=guid, old_name=old))
+                    guid=guid, old_name=old), only_missing=only_missing)
             except Exception as exc:
                 _logger.warning("Tally stock-group enqueue skipped for %s: %s", record.id, exc)
 

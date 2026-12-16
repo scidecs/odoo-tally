@@ -38,7 +38,15 @@ class ProductTemplate(models.Model):
             Mapping = self.env["tally.mapping"].sudo()
             # Tally rejects a stock item whose base unit does not exist yet.
             if self.uom_id:
-                self.uom_id._enqueue_tally_uom()
+                self.uom_id._enqueue_tally_uom(only_missing=True)
+            # Likewise its stock group. Categories that came with Odoo (such as
+            # "All") were never created through the hook; parents go first.
+            category = self.categ_id
+            groups = category.browse()
+            while category:
+                groups = category | groups
+                category = category.parent_id
+            groups._enqueue_tally_stock_group(only_missing=True)
             for instance in target_instances(self.env, "stock_item", self.company_id):
                 # Inbound stock items map to product.product. Migrate a legacy
                 # template-level mapping so one product keeps one Tally identity.

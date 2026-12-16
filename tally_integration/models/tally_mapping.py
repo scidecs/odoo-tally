@@ -61,6 +61,8 @@ class TallyMapping(models.Model):
         string="Stock Placed by Tally", digits=0,
         help="Odoo's on-hand quantity right after the last Tally import. A different quantity "
              "later means the stock was changed in Odoo and Tally no longer overwrites it.")
+    tally_stock_difference = fields.Char(
+        help="Tally and Odoo quantities of the last reported stock difference.")
     content_hash = fields.Char(
         string="Content Hash",
         help="Hash of the last payload pushed to Tally; identical re-pushes are skipped.")

@@ -167,6 +167,14 @@ class TestTallyXMLTransform(unittest.TestCase):
             tally_xml_parser.parse_tally_xml_root(xml_str))[0]
         self.assertEqual(voucher["inventory_entries"][0]["gst_rate"], 18.0)
 
+    def test_unit_without_a_different_formal_name_omits_it(self):
+        """Tally answers DUPLICATE ORIGINAL NAME when both names are equal."""
+        for formal in (None, "kg", "KG"):
+            msg = tally_xml_builder.build_unit_xml(name="kg", formal_name=formal)
+            self.assertNotIn("ORIGINALNAME", msg)
+        self.assertIn("<ORIGINALNAME>Units</ORIGINALNAME>",
+                      tally_xml_builder.build_unit_xml(name="Nos", formal_name="Units"))
+
 
 if __name__ == "__main__":
     unittest.main()
