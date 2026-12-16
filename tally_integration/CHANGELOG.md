@@ -2,6 +2,42 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.1 (18.0.1.3.1 / 19.0.1.3.1 / 20.0.1.3.1) — 2026-12-16
+
+Stock-protection release. Recommended for every company that receives or delivers goods in Odoo.
+
+### Corrected
+
+- A Tally stock-item import could set on-hand stock in Odoo to zero, or to an outdated quantity,
+  after purchases and sales had been processed in Odoo. Receipts and deliveries are not sent to
+  Tally as stock movements (Tally learns the quantity from the posted bill or invoice), so Tally's
+  balance can be behind Odoo's. It no longer replaces Odoo's quantity once a product has receipts,
+  deliveries, manufacturing, scrap or a manual count in Odoo. A difference is written to the sync
+  log as a warning that shows both quantities.
+- A quantity that is missing from Tally's export was read as zero. It now leaves stock unchanged.
+  An empty or zero closing balance is how Tally reports a sold-out item: it still clears stock
+  that came from Tally, and never stock changed in Odoo.
+
+### Unchanged
+
+- Products whose stock is kept only in Tally continue to follow Tally's closing balance.
+
+### Upgrading
+
+- The upgrade records the current quantity of products that were created from Tally as their
+  starting point. Nothing is adjusted.
+- Quantities that an earlier version already set to zero are not restored automatically. Find the
+  inventory adjustments in *Inventory > Reporting > Moves History* and correct the affected
+  products with a physical count.
+
+### Validated
+
+- 68 Odoo post-install tests on each of Odoo 18, 19 and 20, including importing masters, buying and
+  selling in Odoo and synchronising again with a missing, empty, zero, opening-only and outdated
+  Tally quantity.
+- The upgrade from 1.3.0 on a database imported from TallyPrime, followed by a saved TallyPrime
+  export of 48 stock items (13 of them nil): all 48 quantities equal Tally.
+
 ## 1.3.0 (18.0.1.3.0 / 19.0.1.3.0 / 20.0.1.3.0) — 2026-12-12
 
 Accounting-assurance release. A live TallyPrime company was imported into Odoo 18, 19 and 20 with

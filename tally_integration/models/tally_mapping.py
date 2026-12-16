@@ -55,6 +55,12 @@ class TallyMapping(models.Model):
     odoo_fingerprint = fields.Char(
         help="Accounting content of the Odoo document when it was last synchronised; a "
              "Tally document is only written back when this changes.")
+    tally_stock_recorded = fields.Boolean(
+        help="The product's stock was taken from Tally at least once.")
+    tally_stock_qty = fields.Float(
+        string="Stock Placed by Tally", digits=0,
+        help="Odoo's on-hand quantity right after the last Tally import. A different quantity "
+             "later means the stock was changed in Odoo and Tally no longer overwrites it.")
     content_hash = fields.Char(
         string="Content Hash",
         help="Hash of the last payload pushed to Tally; identical re-pushes are skipped.")
