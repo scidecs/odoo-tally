@@ -14,12 +14,21 @@ customization services are available from Scidecs; no paid activation is require
 
 | Odoo | Module version | Branch |
 |---|---|---|
-| 18.0 Community / Enterprise | 18.0.1.3.0 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
-| 19.0 Community / Enterprise | 19.0.1.3.0 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
-| 20.0 Community / Enterprise | 20.0.1.3.0 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
+| 18.0 Community / Enterprise | 18.0.1.3.1 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
+| 19.0 Community / Enterprise | 19.0.1.3.1 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
+| 20.0 Community / Enterprise | 20.0.1.3.1 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
 
 Releases are validated against TallyPrime. Tally.ERP 9 exposes the same XML gateway; validate
 Tally.ERP 9 companies in UAT before go-live.
+
+## What's new in 1.3.1 (16 December 2026)
+
+- A Tally stock-item import no longer sets stock in Odoo to zero or to an outdated quantity after
+  purchases, sales or counts made in Odoo. Differences appear in the sync log with both quantities.
+- A quantity missing from Tally's export leaves stock unchanged instead of being read as zero.
+- Products whose stock is kept only in Tally still follow Tally, including sold-out items.
+
+Stock that an earlier version already set to zero is not restored automatically; see the changelog.
 
 ## What's new in 1.3.0 (12 December 2026)
 
