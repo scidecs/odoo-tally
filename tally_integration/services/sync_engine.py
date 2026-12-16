@@ -16,6 +16,7 @@ import logging
 from datetime import timedelta
 try:
     from odoo import fields, _
+    from odoo.tools import float_compare
 except ImportError:
     # Standalone test environment without Odoo runtime
     class _MockFields:
@@ -109,6 +110,7 @@ class SyncEngine:
         self.ledger_index = ledger_index if ledger_index is not None else instance._get_ledger_index()
         self.type_parents = type_parents if type_parents is not None else instance._get_voucher_type_parents()
         self._mapping = self.env["tally.mapping"].browse()
+        self._placed_stock_qty = None
 
     def get_entity_config(self, entity):
         """Get or initialize entity configuration for this instance."""
@@ -186,6 +188,8 @@ class SyncEngine:
             "state": "active",
             "is_orphan": False,
         }
+        if entity == "stock_item" and self._placed_stock_qty is not None:
+            vals.update({"tally_stock_recorded": True, "tally_stock_qty": self._placed_stock_qty})
         if not mapping:
             vals.update({"instance_id": self.instance.id, "entity": entity, "last_origin": "tally"})
             mapping = Mapping.create(vals)
@@ -302,6 +306,7 @@ class SyncEngine:
             try:
                 with self.env.cr.savepoint():
                     self._mapping = mapping
+                    self._placed_stock_qty = None
                     odoo_record = handler(rec)
                     if odoo_record:
                         processed += 1
@@ -922,11 +927,66 @@ class SyncEngine:
 
         # Apply stock on-hand quantity matching Tally closing/opening balance (for physical inventory items)
         if prod_type != "service":
-            target_qty = float(data.get("quantity") or data.get("closing_balance") or data.get("opening_balance") or 0.0)
-            self._apply_stock_quantities(rec, target_qty, data.get("batch_allocations"))
+            target_qty = next((data[key] for key in ("quantity", "closing_balance", "opening_balance")
+                               if key in data), None)
+            self._import_stock_quantity(rec, target_qty, data.get("batch_allocations"))
 
         return rec
 
+    def _on_hand_quantity(self, product):
+        """Quantity in the company's internal locations, whatever the user's
+        current warehouse or company filter."""
+        return sum(self.env["stock.quant"].search([
+            ("product_id", "=", product.id),
+            ("location_id.usage", "=", "internal"),
+            ("company_id", "=", self.company.id),
+        ]).mapped("quantity"))
+
+    def _stock_is_kept_in_odoo(self, product, on_hand):
+        """Whether Odoo changed this product's stock itself.
+
+        Receipts, deliveries, manufacturing, scrap and manual counts are not
+        sent to Tally as stock movements; Tally only learns the quantity from
+        a posted bill or invoice, if at all. Its closing balance can therefore
+        be behind and must not replace Odoo's own stock.
+        """
+        moves = self.env["stock.move"].search([
+            ("product_id", "=", product.id), ("state", "=", "done"),
+            ("company_id", "=", self.company.id), ("is_inventory", "=", False),
+        ])
+        # Internal transfers (including imported Stock Journals) do not change
+        # the company's total.
+        if any((m.location_id.usage in ("internal", "transit"))
+               != (m.location_dest_id.usage in ("internal", "transit")) for m in moves):
+            return True
+        mapping = self._mapping or self.env["tally.mapping"].for_record(
+            self.instance, "stock_item", product._name, product.id)
+        # A difference from what the last import left is a count made in Odoo.
+        placed_by_tally = mapping.tally_stock_qty if mapping and mapping.tally_stock_recorded else 0.0
+        return bool(float_compare(on_hand, placed_by_tally, precision_digits=4))
+
+    def _import_stock_quantity(self, product, target_qty, batch_allocations=None):
+        """Take over Tally's quantity unless it is unknown or Odoo keeps the stock."""
+        on_hand = self._on_hand_quantity(product)
+        message = False
+        if target_qty is None:
+            if float_compare(on_hand, 0.0, precision_digits=4):
+                message = _("Tally sent no quantity for %(item)s. Odoo's stock of %(odoo)s was left unchanged.")
+        elif self._stock_is_kept_in_odoo(product, on_hand):
+            if float_compare(on_hand, float(target_qty), precision_digits=4):
+                message = _("%(item)s: Tally has %(tally)s, Odoo has %(odoo)s. Odoo's stock was left unchanged "
+                            "because it has receipts, deliveries or counts made in Odoo. Check that the related "
+                            "bills and invoices have reached Tally.")
+        else:
+            self._apply_stock_quantities(product, target_qty, batch_allocations)
+            # Saved on the mapping by _link_mapping, once it exists.
+            self._placed_stock_qty = self._on_hand_quantity(product)
+        if message:
+            self.env["tally.sync.log"].log(
+                self.instance, "tally_to_odoo", "stock_item", "warning",
+                message % {"item": product.display_name, "odoo": on_hand, "tally": target_qty},
+                record_name=product.display_name,
+                odoo_model_name=product._name, odoo_res_id=product.id)
 
     def _apply_stock_quantities(self, product, target_qty, batch_allocations=None):
         """Apply physical on-hand stock quantities to Odoo stock.quant."""

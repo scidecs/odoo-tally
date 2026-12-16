@@ -35,6 +35,20 @@ def _clean_float(elem, tag_name, default=0.0):
     return default
 
 
+def _stock_quantity(item):
+    """On-hand quantity of a <STOCKITEM>, or None when Tally did not report one.
+
+    Tally exports a nil balance as an *empty* CLOSINGBALANCE tag, so an empty
+    tag is a zero. A tag that is absent (partial export, older agent, custom
+    TDL) says nothing about the stock and must never be read as zero.
+    """
+    closing = item.find("CLOSINGBALANCE")
+    if closing is not None:
+        text = "".join(closing.itertext()).strip()
+        return _clean_float(item, "CLOSINGBALANCE", None) if text else 0.0
+    return _clean_float(item, "OPENINGBALANCE", None)
+
+
 def _parse_tally_date(date_str):
     """Parse Tally YYYYMMDD date string to YYYY-MM-DD."""
     if not date_str:
@@ -309,9 +323,8 @@ def parse_stock_items_from_xml(root):
         elif not rate and cl_qty and cl_val:
             rate = cl_val / cl_qty
 
-        # Zero is a valid closing balance. Fall back to opening balance only
-        # when Tally omitted CLOSINGBALANCE altogether.
-        on_hand_qty = cl_qty if s.find("CLOSINGBALANCE") is not None else op_qty
+        # Zero is a valid closing balance; a missing one is unknown (None).
+        on_hand_qty = _stock_quantity(s)
 
         mailing = s.find(".//MAILINGNAME")
         part_no = (_clean_text(s, "PARTNO") or
