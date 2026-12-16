@@ -111,6 +111,7 @@ class SyncEngine:
         self.type_parents = type_parents if type_parents is not None else instance._get_voucher_type_parents()
         self._mapping = self.env["tally.mapping"].browse()
         self._placed_stock_qty = None
+        self._stock_difference = False
 
     def get_entity_config(self, entity):
         """Get or initialize entity configuration for this instance."""
@@ -188,8 +189,10 @@ class SyncEngine:
             "state": "active",
             "is_orphan": False,
         }
-        if entity == "stock_item" and self._placed_stock_qty is not None:
-            vals.update({"tally_stock_recorded": True, "tally_stock_qty": self._placed_stock_qty})
+        if entity == "stock_item":
+            vals["tally_stock_difference"] = self._stock_difference
+            if self._placed_stock_qty is not None:
+                vals.update({"tally_stock_recorded": True, "tally_stock_qty": self._placed_stock_qty})
         if not mapping:
             vals.update({"instance_id": self.instance.id, "entity": entity, "last_origin": "tally"})
             mapping = Mapping.create(vals)
@@ -307,6 +310,7 @@ class SyncEngine:
                 with self.env.cr.savepoint():
                     self._mapping = mapping
                     self._placed_stock_qty = None
+                    self._stock_difference = False
                     odoo_record = handler(rec)
                     if odoo_record:
                         processed += 1
@@ -981,12 +985,72 @@ class SyncEngine:
             self._apply_stock_quantities(product, target_qty, batch_allocations)
             # Saved on the mapping by _link_mapping, once it exists.
             self._placed_stock_qty = self._on_hand_quantity(product)
-        if message:
+        # Reported once per pair of quantities, not on every synchronisation.
+        self._stock_difference = message and "%s|%s" % (target_qty, round(on_hand, 4))
+        if message and self._stock_difference != self._mapping.tally_stock_difference:
             self.env["tally.sync.log"].log(
                 self.instance, "tally_to_odoo", "stock_item", "warning",
                 message % {"item": product.display_name, "odoo": on_hand, "tally": target_qty},
                 record_name=product.display_name,
                 odoo_model_name=product._name, odoo_res_id=product.id)
+
+    def refresh_stock_balances(self, records):
+        """Follow quantities that changed in Tally without an edit of the item.
+
+        A sale, purchase or Stock Journal in Tally moves the closing balance
+        but not the AlterID of the stock item, so the AlterID check in
+        ``process_inbound_batch`` never sees it. ``records`` is the full list
+        of stock items. Returns the number of products updated.
+        """
+        cfg = self.get_entity_config("stock_item")
+        if not self.is_inbound_allowed("stock_item") or cfg.source_of_truth == "odoo":
+            return 0
+        Mapping = self.env["tally.mapping"]
+        by_guid = {r["guid"]: r for r in records if r.get("guid")}
+        mappings = Mapping.search([
+            ("instance_id", "=", self.instance.id), ("entity", "=", "stock_item"),
+            ("odoo_model_name", "=", "product.product"), ("tally_guid", "in", list(by_guid))])
+        products = self.env["product.product"].browse(mappings.mapped("odoo_res_id")).exists()
+        on_hand = {product.id: qty for product, qty in self.env["stock.quant"]._read_group([
+            ("product_id", "in", products.ids), ("location_id.usage", "=", "internal"),
+            ("company_id", "=", self.company.id)], ["product_id"], ["quantity:sum"])}
+        updated = 0
+        for mapping in mappings:
+            product = products.filtered(lambda p: p.id == mapping.odoo_res_id)
+            rec = by_guid[mapping.tally_guid]
+            quantity = rec.get("quantity")
+            if not product or product.type == "service" or quantity is None:
+                continue
+            if not float_compare(on_hand.get(product.id, 0.0), quantity, precision_digits=4):
+                if mapping.tally_stock_difference:
+                    mapping.tally_stock_difference = False
+                continue
+            if (getattr(product.categ_id, "property_valuation", False) == "real_time"
+                    and not self.instance.sync_automated_valuation_stock):
+                continue  # already reported when the item was imported
+            try:
+                with self.env.cr.savepoint():
+                    self._mapping = mapping
+                    self._placed_stock_qty = None
+                    self._import_stock_quantity(product, quantity, rec.get("batch_allocations"))
+                    vals = {"tally_stock_difference": self._stock_difference}
+                    if self._placed_stock_qty is not None:
+                        vals.update({"tally_stock_recorded": True, "tally_stock_qty": self._placed_stock_qty})
+                        value = abs(float(rec.get("closing_value") or 0.0))
+                        if quantity and value:
+                            product.standard_price = round(value / abs(quantity), 6)
+                        updated += 1
+                    mapping.write(vals)
+            except Exception as e:
+                self.env["tally.sync.log"].log(
+                    self.instance, "tally_to_odoo", "stock_item", "error",
+                    _("Stock of %(item)s could not be updated from Tally: %(error)s") % {
+                        "item": product.display_name, "error": e},
+                    record_name=product.display_name,
+                    odoo_model_name=product._name, odoo_res_id=product.id)
+            finally:
+                self._mapping = Mapping.browse()
+        return updated
 
     def _apply_stock_quantities(self, product, target_qty, batch_allocations=None):
         """Apply physical on-hand stock quantities to Odoo stock.quant."""
