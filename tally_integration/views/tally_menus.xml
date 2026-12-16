@@ -7,6 +7,10 @@
     <menuitem id="menu_tally_instances" name="Dashboard &amp; Instances"
               parent="menu_tally_root" action="action_tally_instance" sequence="10"/>
 
+    <menuitem id="menu_tally_connect" name="Connect to Tally"
+              parent="menu_tally_root" action="action_tally_onboarding" sequence="5"
+              groups="group_tally_manager"/>
+
     <menuitem id="menu_tally_monitoring" name="Operations"
               parent="menu_tally_root" sequence="20"/>
     <menuitem id="menu_tally_queue" name="Outbound Queue"

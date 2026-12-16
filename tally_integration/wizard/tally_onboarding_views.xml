@@ -4,42 +4,102 @@
         <field name="name">tally.onboarding.form</field>
         <field name="model">tally.onboarding</field>
         <field name="arch" type="xml">
-            <form string="Tally Onboarding">
+            <form string="Connect to Tally">
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="connect,options,done"/>
+                </header>
                 <sheet>
-                    <div class="oe_title">
-                        <h2>Initial migration from Tally</h2>
+                    <field name="instance_id" invisible="1"/>
+                    <field name="connection_ok" invisible="1"/>
+
+                    <!-- Step 1: connect -->
+                    <div invisible="state != 'connect'">
+                        <div class="oe_title"><h2>1. Connect to TallyPrime</h2></div>
+                        <div class="text-muted mb-3">
+                            In TallyPrime press F1 &gt; Settings &gt; Connectivity and set
+                            "TallyPrime acts as" to Server (or Both) on port 9000, then open the
+                            company you want to connect.
+                        </div>
+                        <group>
+                            <group>
+                                <field name="name"/>
+                                <field name="company_id" groups="base.group_multi_company"/>
+                                <field name="connection_mode" widget="radio"/>
+                            </group>
+                            <group invisible="connection_mode != 'direct'">
+                                <field name="tally_host"/>
+                                <field name="tally_port" options="{'format': false}"/>
+                                <field name="tally_base_url"
+                                       placeholder="optional, e.g. https://tally.example.com"/>
+                                <field name="tally_company"
+                                       placeholder="filled in when one company is open"/>
+                            </group>
+                        </group>
+                        <div class="alert alert-danger" role="alert"
+                             invisible="not connection_message or connection_ok">
+                            <field name="connection_message" nolabel="1"/>
+                        </div>
                     </div>
-                    <group>
-                        <field name="instance_id" readonly="context.get('default_instance_id')"/>
-                        <field name="coa_mode" widget="radio"/>
-                    </group>
-                    <separator string="What to pull"/>
-                    <group>
+
+                    <!-- Step 2: options -->
+                    <div invisible="state != 'options'">
+                        <div class="oe_title"><h2>2. What to bring over</h2></div>
+                        <div class="alert alert-success" role="status" invisible="not connection_message">
+                            <field name="connection_message" nolabel="1"/>
+                        </div>
                         <group>
-                            <field name="sync_coa"/>
-                            <field name="sync_masters"/>
-                            <field name="sync_opening_balance"/>
+                            <group string="Company set-up">
+                                <field name="configure_indian_localization"/>
+                                <field name="company_state_id"
+                                       invisible="not configure_indian_localization"
+                                       required="configure_indian_localization and state == 'options'"
+                                       options="{'no_create': True}"/>
+                                <field name="coa_mode" widget="radio"/>
+                                <field name="tally_educational_mode"/>
+                            </group>
+                            <group string="Data">
+                                <field name="sync_coa"/>
+                                <field name="sync_masters"/>
+                                <field name="sync_opening_balance"/>
+                                <field name="sync_history"/>
+                                <field name="history_from" invisible="not sync_history"/>
+                                <field name="tally_books_from" invisible="not tally_books_from"/>
+                                <field name="reset_watermarks" groups="base.group_no_one"/>
+                                <field name="run_now" invisible="connection_mode != 'direct'"/>
+                            </group>
                         </group>
-                        <group>
-                            <field name="sync_history"/>
-                            <field name="history_from" invisible="not sync_history"
-                                   required="sync_history"/>
-                            <field name="configure_indian_localization"/>
-                            <field name="reset_watermarks"/>
-                        </group>
-                    </group>
-                    <div class="text-muted">
-                        This resets change-tracking watermarks so the next agent poll performs a
-                        full export. Run it on a fresh or reconciled Odoo company; review results
-                        in the Sync Logs before enabling ongoing two-way sync.
+                        <div class="text-muted">
+                            Order of import: company set-up, chart of accounts, masters (units,
+                            stock groups, godowns, parties, taxes, items), opening balances, then
+                            vouchers. Nothing is written to Tally during this import.
+                        </div>
+                    </div>
+
+                    <!-- Step 3: result -->
+                    <div invisible="state != 'done'">
+                        <div class="oe_title"><h2>3. Import finished</h2></div>
+                        <field name="result_html" nolabel="1"/>
                     </div>
                 </sheet>
                 <footer>
-                    <button name="action_start" type="object" string="Start Onboarding"
-                            class="btn-primary"/>
-                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                    <button name="action_check_connection" type="object" string="Check Connection"
+                            class="btn-primary" invisible="state != 'connect'"/>
+                    <button name="action_start" type="object" string="Start Import"
+                            class="btn-primary" invisible="state != 'options'"/>
+                    <button name="action_back" type="object" string="Back"
+                            class="btn-secondary" invisible="state != 'options'"/>
+                    <button name="action_open_instance" type="object" string="Open Connection"
+                            class="btn-primary" invisible="state != 'done'"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
                 </footer>
             </form>
         </field>
+    </record>
+
+    <record id="action_tally_onboarding" model="ir.actions.act_window">
+        <field name="name">Connect to Tally</field>
+        <field name="res_model">tally.onboarding</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
     </record>
 </odoo>
