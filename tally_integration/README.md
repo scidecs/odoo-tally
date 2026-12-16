@@ -24,6 +24,8 @@ Tally.ERP 9 companies in UAT before go-live.
 ## What's new in 1.3.3 (16 December 2026)
 
 - Quantities are never assumed: zero-quantity invoice lines and blank Stock Journal lines move nothing.
+- Stock Journals move stock in the right direction. Earlier versions swapped the two godowns; see the
+  [changelog](CHANGELOG.md) before you upgrade.
 - Stock Journals handle several godowns, consumption, losses and production.
 - Cost centres and products shared between companies import correctly.
 

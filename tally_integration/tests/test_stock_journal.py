@@ -6,9 +6,8 @@ from ..services.sync_engine import SyncEngine
 from ..services.tally_xml_parser import parse_tally_xml_root, parse_vouchers_from_xml
 from .stock_common import TallyStockCase
 
-# TallyPrime lists the source side under INVENTORYENTRIESIN and the destination
-# side under INVENTORYENTRIESOUT.
-SOURCE, DESTINATION = "INVENTORYENTRIESIN.LIST", "INVENTORYENTRIESOUT.LIST"
+# TallyPrime lists stock going out under OUT and stock coming in under IN.
+SOURCE, DESTINATION = "INVENTORYENTRIESOUT.LIST", "INVENTORYENTRIESIN.LIST"
 
 
 @tagged("post_install", "-at_install")

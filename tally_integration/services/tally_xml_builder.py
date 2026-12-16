@@ -387,14 +387,15 @@ def build_voucher_xml(voucher_type, voucher_number, date, party_ledger,
             <AMOUNT>{amount:.2f}</AMOUNT>
           </ACCOUNTINGALLOCATIONS.LIST>"""
 
-            # Tally names Stock Journal consumption/source rows "IN" and
-            # production/destination rows "OUT". Its own export uses a
-            # negative amount in IN and a positive amount in OUT.
-            inventory_tag = ("INVENTORYENTRIESIN.LIST" if amount < 0
+            # Stock Journal: a negative amount (debit) is stock coming in, the
+            # destination or production side; a positive one is stock going out,
+            # the source or consumption side.
+            incoming = inv.get("incoming", amount < 0)
+            inventory_tag = ("INVENTORYENTRIESIN.LIST" if incoming
                              else "INVENTORYENTRIESOUT.LIST") if voucher_type == "Stock Journal" else "ALLINVENTORYENTRIES.LIST"
             inv_xml.append(f"""        <{inventory_tag}>
           <STOCKITEMNAME>{xml_escape(item_name)}</STOCKITEMNAME>
-          <ISDEEMEDPOSITIVE>{'Yes' if amount < 0 else 'No'}</ISDEEMEDPOSITIVE>
+          <ISDEEMEDPOSITIVE>{'Yes' if incoming else 'No'}</ISDEEMEDPOSITIVE>
           <RATE>{rate:.2f}/{xml_escape(uom)}</RATE>
           <AMOUNT>{amount:.2f}</AMOUNT>
           <ACTUALQTY>{qty:.2f} {xml_escape(uom)}</ACTUALQTY>

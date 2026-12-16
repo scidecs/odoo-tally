@@ -458,12 +458,13 @@ def _parse_single_voucher_element(v):
 
     # Parse Inventory Entries
     inventory_entries = []
-    # Tally's Stock Journal export uses IN for source/consumption and OUT for
-    # destination/production, and may repeat the same lines in
+    # A Stock Journal lists stock coming in (destination/production) under IN and
+    # stock going out (source/consumption) under OUT, as verified on the closing
+    # balances of a live TallyPrime. It may repeat the same lines in
     # ALLINVENTORYENTRIES. The IN/OUT lists carry the direction explicitly, so
     # prefer them and never combine both representations.
-    inventory_nodes = ([(ie, -1) for ie in v.findall("INVENTORYENTRIESIN.LIST")]
-                       + [(ie, 1) for ie in v.findall("INVENTORYENTRIESOUT.LIST")])
+    inventory_nodes = ([(ie, -1) for ie in v.findall("INVENTORYENTRIESOUT.LIST")]
+                       + [(ie, 1) for ie in v.findall("INVENTORYENTRIESIN.LIST")])
     if not inventory_nodes:
         inventory_nodes = [(ie, None) for ie in (v.findall("ALLINVENTORYENTRIES.LIST")
                                                  or v.findall("INVENTORYENTRIES.LIST"))]
