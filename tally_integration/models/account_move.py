@@ -175,8 +175,10 @@ class AccountMove(models.Model):
                 for line in self.invoice_line_ids.filtered(lambda l: l.display_type in (False, "product")):
                     ledger = account_ledger_name(instance, line.account_id)
                     line_amt = -line.balance
-                    if line.product_id and not accounts_only:
-                        qty = line.quantity or 1.0
+                    qty = line.quantity
+                    if not qty and line.company_currency_id.is_zero(line.balance):
+                        continue  # nothing delivered and nothing charged
+                    if line.product_id and qty and not accounts_only:
                         if same_currency:
                             rate, discount = line.price_unit, line.discount or 0.0
                         else:
