@@ -868,7 +868,9 @@ class SyncEngine:
             uom = self.env.ref("uom.product_uom_unit", raise_if_not_found=False) or self.env["uom.uom"].search([], limit=1)
 
         parent_grp = (data.get("parent_group") or "").lower()
-        is_service = any(k in parent_grp or k in name.lower() for k in ("service", "consulting", "freight", "labour", "fee"))
+        # Whole words: "Coffee" is not a fee.
+        is_service = bool(re.search(r"\b(services?|consulting|freight|labour|fees?)\b",
+                                    "%s %s" % (parent_grp, name.lower())))
         prod_type = "service" if is_service else "consu"
 
         rate = float(data.get("rate") or data.get("opening_rate") or data.get("closing_rate") or 0.0)
@@ -925,6 +927,9 @@ class SyncEngine:
             vals["l10n_in_hsn_code"] = data["hsn_code"]
 
         if rec:
+            # A product shared by several companies stays shared: its variants,
+            # optional products and other companies' documents depend on it.
+            vals.pop("company_id")
             rec.write(vals)
         else:
             rec = Product.create(vals)
@@ -963,8 +968,8 @@ class SyncEngine:
         if any((m.location_id.usage in ("internal", "transit"))
                != (m.location_dest_id.usage in ("internal", "transit")) for m in moves):
             return True
-        mapping = self._mapping or self.env["tally.mapping"].for_record(
-            self.instance, "stock_item", product._name, product.id)
+        mapping = self._mapping.filtered(lambda m: m.entity == "stock_item") or \
+            self.env["tally.mapping"].for_record(self.instance, "stock_item", product._name, product.id)
         # A difference from what the last import left is a count made in Odoo.
         placed_by_tally = mapping.tally_stock_qty if mapping and mapping.tally_stock_recorded else 0.0
         return bool(float_compare(on_hand, placed_by_tally, precision_digits=4))
@@ -1168,19 +1173,14 @@ class SyncEngine:
         ], limit=1)
 
         # Plan / Category
-        plan = self.env["account.analytic.plan"].search([("company_id", "in", (False, self.company.id))], limit=1)
-        if not plan:
-            plan = self.env["account.analytic.plan"].create({"name": "Default Plan", "company_id": self.company.id})
-
-        vals = {
-            "name": name,
-            "plan_id": plan.id,
-            "company_id": self.company.id,
-        }
         if rec:
-            rec.write(vals)
+            # Keep the plan and the company (or sharing) chosen in Odoo.
+            rec.write({"name": name})
         else:
-            rec = Analytic.create(vals)
+            # Analytic plans are shared by all companies.
+            Plan = self.env["account.analytic.plan"]
+            plan = Plan.search([], limit=1) or Plan.create({"name": _("Tally Cost Centres")})
+            rec = Analytic.create({"name": name, "plan_id": plan.id, "company_id": self.company.id})
         return rec
 
     def _upsert_godown(self, data):
@@ -1217,6 +1217,14 @@ class SyncEngine:
                 "company_id": self.company.id,
             })
         return rec
+
+    def _upsert_godown_by_name(self, name):
+        """Location of a godown named in a voucher (not the mapped record itself)."""
+        mapping, self._mapping = self._mapping, self._mapping.browse()
+        try:
+            return self._upsert_godown({"name": name or "Main Location"})
+        finally:
+            self._mapping = mapping
 
     def _upsert_tax(self, data):
         """Upsert account.tax from Tally Tax Ledger (GST, TDS, TCS, etc.)."""
@@ -1657,7 +1665,8 @@ class SyncEngine:
         lines, exact_lines = [], []
         for ie in inv_entries:
             product = self._get_or_create_product(ie.get("item"))
-            qty = abs(float(ie.get("qty") or 0.0)) or 1.0
+            tally_qty = abs(float(ie.get("qty") or 0.0))
+            qty = tally_qty or 1.0
             amount = abs(float(ie.get("amount") or 0.0))
             rate = abs(float(ie.get("rate") or 0.0))
             disc = float(ie.get("discount") or 0.0)
@@ -1681,6 +1690,7 @@ class SyncEngine:
                                     | self._find_or_create_tax("SGST %.2f%%" % half, rate=half, tax_type=tax_type)).ids
             elif tax_ids and not mixed_tax_rates:
                 item_tax_ids = tax_ids
+            rounding = 0.0
             item_vals = {
                 "product_id": product.id if product else False,
                 "account_id": account.id if account else False,
@@ -1691,12 +1701,23 @@ class SyncEngine:
             }
             if abs(round(round(price, price_digits) * qty * (1 - discount / 100.0), 2) - amount) > 0.005:
                 # The unit price cannot carry Tally's line amount at Odoo's price
-                # precision (e.g. 100 for 3 units); keep the amount exact instead.
-                item_vals.update({"quantity": 1.0, "price_unit": amount, "discount": 0.0,
-                                  "name": "%s (%s x %s)" % (ie.get("item") or "Item", qty, rate or price)})
+                # precision (e.g. 100 for 3 units). Keep the quantity and put the
+                # difference on a line of its own.
+                price = round(price, price_digits)
+                item_vals["price_unit"] = price
+                rounding = round(amount - round(price * qty * (1 - discount / 100.0), 2), 2)
+            if not tally_qty:
+                # An item entered by amount only: an amount line, not one unit of the product.
+                item_vals.update({"product_id": False,
+                                  "name": _("%s (no quantity in Tally)") % (ie.get("item") or "Item")})
             # Explicit: never let product/company default taxes leak in.
-            lines.append((0, 0, dict(item_vals, tax_ids=[(6, 0, item_tax_ids)])))
-            exact_lines.append((0, 0, dict(item_vals, tax_ids=[(6, 0, [])])))
+            parts = [item_vals]
+            if rounding:
+                parts.append({"name": _("Rounding: %s") % (ie.get("item") or "Item"),
+                              "account_id": item_vals["account_id"], "quantity": 1.0, "price_unit": rounding})
+            for part in parts:
+                lines.append((0, 0, dict(part, tax_ids=[(6, 0, item_tax_ids)])))
+                exact_lines.append((0, 0, dict(part, tax_ids=[(6, 0, [])])))
 
         for led, amt in other_entries:
             account, _line_partner = self._line_target(led, is_supplier=is_purchase_side,
@@ -2264,20 +2285,141 @@ class SyncEngine:
         move.action_post()
         return move
 
+    def _stock_follows_tally(self, product):
+        """Whether this product's on-hand quantity is taken from Tally's closing balance."""
+        cfg = self.get_entity_config("stock_item")
+        if not self.is_inbound_allowed("stock_item") or cfg.source_of_truth == "odoo":
+            return False
+        if not self.env["tally.mapping"].for_record(
+                self.instance, "stock_item", product._name, product.id):
+            return False
+        return not self._stock_is_kept_in_odoo(product, self._on_hand_quantity(product))
+
+    @staticmethod
+    def _split_stock_journal(entries):
+        """Pair the two sides of a Stock Journal.
+
+        Returns ``(transfers, issues, receipts, blank)``: ``transfers`` is a list
+        of (item, quantity, from godown, to godown); ``issues`` and ``receipts``
+        are the (item, quantity, godown) left on one side only, i.e. consumption,
+        loss or production; ``blank`` holds the items entered without a quantity.
+        Quantities are never assumed.
+        """
+        sides, blank = {}, []
+        for entry in entries:
+            item, qty = entry.get("item"), float(entry.get("qty") or 0.0)
+            if not qty:
+                if item not in blank:
+                    blank.append(item)
+                continue
+            # One line may be spread over several godowns.
+            allocations = [(a.get("godown"), float(a.get("qty") or 0.0)) for a in entry.get("allocations") or []]
+            if not allocations or float_compare(sum(q for _g, q in allocations), qty, precision_digits=4):
+                allocations = [(entry.get("godown"), qty)]
+            sources, destinations = sides.setdefault(item, ([], []))
+            for godown, part in allocations:
+                if part:
+                    (sources if part < 0 else destinations).append([godown or "Main Location", abs(part)])
+        transfers, issues, receipts = [], [], []
+        for item, (sources, destinations) in sides.items():
+            while sources and destinations:
+                qty = min(sources[0][1], destinations[0][1])
+                transfers.append((item, qty, sources[0][0], destinations[0][0]))
+                for side in (sources, destinations):
+                    side[0][1] -= qty
+                    if float_compare(side[0][1], 0.0, precision_digits=6) <= 0:
+                        side.pop(0)
+            issues += [(item, qty, godown) for godown, qty in sources]
+            receipts += [(item, qty, godown) for godown, qty in destinations]
+        return transfers, issues, receipts, blank
+
     def _upsert_stock_journal(self, data):
-        """Import a Tally Stock Journal as an internal Odoo stock transfer."""
-        entries = data.get("inventory_entries") or []
-        outgoing = [e for e in entries if float(e.get("qty") or 0.0) < 0]
-        incoming = [e for e in entries if float(e.get("qty") or 0.0) > 0]
-        if not outgoing or not incoming:
-            raise ValueError(_("Stock Journal requires both outward and inward inventory lines."))
+        """Import a Tally Stock Journal.
+
+        Quantities present on both sides become transfers between locations. What
+        is only issued or only received (consumption, loss, production) changes
+        the total: for products whose quantity follows Tally, the closing balance
+        already contains it, so a movement would count it twice. For products
+        whose stock is kept in Odoo it is booked against the production or
+        inventory adjustment location.
+        """
         Picking = self.env["stock.picking"]
-        ref = (data.get("reference") or data.get("narration") or
-               data.get("voucher_number") or data.get("guid"))
-        picking = Picking.search([
-            ("origin", "=", ref), ("company_id", "=", self.company.id),
-            ("picking_type_id.code", "=", "internal"),
-        ], limit=1)
+        number = data.get("voucher_number") or data.get("reference") or data.get("guid")
+        ref = data.get("reference") or data.get("narration") or data.get("voucher_number") or data.get("guid")
+
+        def report(message, status="warning"):
+            self.env["tally.sync.log"].log(
+                self.instance, "tally_to_odoo", "stock_journal", status, message,
+                record_name=number, tally_guid=data.get("guid"))
+
+        picking = self._mapped("stock.picking")
+        if not picking:
+            # Several journals may share a narration: only adopt a transfer of the
+            # same day that does not already stand for another voucher.
+            day = fields.Date.to_date(data.get("date")) if data.get("date") else None
+            picking = Picking.search([
+                ("origin", "=", ref), ("company_id", "=", self.company.id),
+                ("picking_type_id.code", "=", "internal"),
+            ]).filtered(lambda p: (not day or (p.scheduled_date and p.scheduled_date.date() == day))
+                        and not self._is_mapped_elsewhere(p, ("stock_journal",)))[:1]
+        if data.get("is_cancelled") or data.get("is_deleted"):
+            if picking and picking.state == "done":
+                report(_("Stock Journal %s was cancelled in Tally, but its transfer %s is already done in Odoo. "
+                         "Return it in Odoo if needed.") % (number, picking.name))
+            elif picking and picking.state != "cancel":
+                picking.action_cancel()
+            return picking
+
+        transfers, issues, receipts, blank = self._split_stock_journal(data.get("inventory_entries") or [])
+        if blank:
+            report(_("Stock Journal %s: no quantity in Tally for %s. Nothing was moved for these lines.") % (
+                number, ", ".join(blank)))
+        products = {item: self._get_or_create_product(item)
+                    for item in dict.fromkeys(line[0] for line in transfers + issues + receipts)}
+        planned = [(products[item], qty, self._upsert_godown_by_name(source), self._upsert_godown_by_name(target))
+                   for item, qty, source, target in transfers]
+        # Different items on each side: raw material turned into a finished product.
+        production = bool(issues and receipts)
+        in_tally, not_valued = [], []
+        for lines, incoming in ((issues, False), (receipts, True)):
+            for item, qty, godown in lines:
+                product = products[item]
+                if self._stock_follows_tally(product):
+                    in_tally.append(item)
+                    continue
+                if (getattr(product.categ_id, "property_valuation", False) == "real_time"
+                        and not self.instance.sync_automated_valuation_stock):
+                    not_valued.append(item)
+                    continue
+                own = product.with_company(self.company)
+                other = own.property_stock_production if production else own.property_stock_inventory
+                location = self._upsert_godown_by_name(godown)
+                planned.append((product, qty, other, location) if incoming else (product, qty, location, other))
+        if not_valued:
+            report(_("Stock Journal %s: consumption or production of %s was not booked, because the product "
+                     "category uses automated valuation. See 'Adjust Automated-Valuation Stock'.") % (
+                number, ", ".join(dict.fromkeys(not_valued))))
+        if in_tally:
+            report(_("Stock Journal %s: consumption, loss or production of %s is taken over with Tally's closing "
+                     "balance, without a separate movement.") % (number, ", ".join(dict.fromkeys(in_tally))), "success")
+
+        def totals(rows):
+            result = {}
+            for product, qty, source, target in rows:
+                key = (product.id, source.id, target.id)
+                result[key] = round(result.get(key, 0.0) + qty, 4)
+            return result
+
+        if picking and picking.state == "done":
+            done = [(m.product_id, m.quantity, m.location_id, m.location_dest_id) for m in picking.move_ids]
+            if totals(done) != totals(planned):
+                report(_("Stock Journal %s was changed in Tally after its transfer %s was done. "
+                         "The transfer in Odoo was left unchanged.") % (number, picking.name))
+            return picking
+        if not planned:
+            if picking and picking.state != "cancel":
+                picking.action_cancel()
+            return picking
         picking_type = self.env["stock.picking.type"].search([
             ("code", "=", "internal"), ("company_id", "in", (False, self.company.id)),
         ], limit=1)
@@ -2307,16 +2449,11 @@ class SyncEngine:
         if not picking_type:
             raise ValueError(_("Unable to configure an internal transfer operation type."))
         move_commands = []
-        for source_line in outgoing:
-            product = self._get_or_create_product(source_line.get("item"))
-            destination_line = next(
-                (e for e in incoming if e.get("item") == source_line.get("item")), incoming[0])
-            source = self._upsert_godown({"name": source_line.get("godown") or "Main Location"})
-            destination = self._upsert_godown({"name": destination_line.get("godown") or "Main Location"})
+        for product, qty, source, destination in planned:
             move_vals = {
-                "description_picking": source_line.get("item") or ref,
+                "description_picking": product.name or ref,
                 "product_id": product.id,
-                "product_uom_qty": abs(float(source_line.get("qty") or 0.0)),
+                "product_uom_qty": qty,
                 move_uom_field(self.env): product.uom_id.id,
                 "location_id": source.id,
                 "location_dest_id": destination.id,
@@ -2324,7 +2461,7 @@ class SyncEngine:
             # Odoo 18 requires ``stock.move.name``; Odoo 19 removed it in favor
             # of ``description_picking``.
             if "name" in self.env["stock.move"]._fields:
-                move_vals["name"] = source_line.get("item") or ref
+                move_vals["name"] = product.name or ref
             move_commands.append((0, 0, move_vals))
         vals = {
             "picking_type_id": picking_type.id,
@@ -2337,9 +2474,15 @@ class SyncEngine:
         }
         if not picking:
             picking = Picking.create(vals)
-        elif picking.state == "draft":
-            picking.move_ids.unlink()
-            picking.write(vals)
+        else:
+            # Not done yet: bring it in line with the current voucher.
+            if picking.state != "draft":
+                picking.action_cancel()
+                picking.move_ids.unlink()
+                picking = Picking.create(vals)
+            else:
+                picking.move_ids.unlink()
+                picking.write(vals)
         if self.instance.auto_post and picking.state not in ("done", "cancel"):
             if picking.state == "draft":
                 picking.action_confirm()
