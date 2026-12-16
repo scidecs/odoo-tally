@@ -139,3 +139,90 @@ class TestTallyStockProtection(TransactionCase):
         product = self._pull(self._closing(20))
         self._pull("")
         self.assertEqual(product.qty_available, 20.0)
+
+    def _sync(self, body, name="Stock Test Valve"):
+        """A sync in which the item itself was not edited in Tally (same AlterID)."""
+        xml = ('<ENVELOPE><STOCKITEM NAME="%s"><GUID>guid-%s</GUID><ALTERID> %s</ALTERID>'
+               '<BASEUNITS>Nos</BASEUNITS>%s</STOCKITEM></ENVELOPE>') % (name, name, self.alterid, body)
+        engine = SyncEngine(self.env, self.instance)
+        self.instance._process_pull_step(engine, "stock_item", xml, [], [], {})
+        self.env.invalidate_all()
+
+    def test_stock_moved_by_a_tally_voucher_is_followed(self):
+        product = self._pull(self._closing(20))
+        self._sync(self._closing(12) + '<CLOSINGVALUE TYPE="Amount">-1500.00</CLOSINGVALUE>')
+        self.assertEqual(product.qty_available, 12.0)
+        self.assertEqual(product.standard_price, 125.0)
+        self.assertEqual(self.instance.tally_closing_stock_value, 1500.0)
+        self._sync(NIL)
+        self.assertEqual(product.qty_available, 0.0)
+        self._sync(self._closing(4))
+        self.assertEqual(product.qty_available, 4.0)
+        self._sync("")
+        self.assertEqual(product.qty_available, 4.0)
+
+    def test_tally_voucher_does_not_overwrite_stock_kept_in_odoo(self):
+        product = self._pull(self._closing(20))
+        self._deliver(product, 4)
+        before = len(self._warnings())
+        for _sync in range(3):
+            self._sync(self._closing(12))
+        self.assertEqual(product.qty_available, 16.0)
+        self.assertEqual(len(self._warnings()), before + 1, "a difference is reported once")
+        self._sync(self._closing(11))
+        self.assertEqual(len(self._warnings()), before + 2, "a new difference is reported")
+        self._sync(self._closing(16))
+        self._sync(self._closing(11))
+        self.assertEqual(len(self._warnings()), before + 3, "a difference that returns is reported")
+
+    def test_unchanged_stock_creates_no_moves(self):
+        product = self._pull(self._closing(20))
+        domain = [("product_id", "=", product.id)]
+        before = self.env["stock.move"].search_count(domain)
+        self._sync(self._closing(20))
+        self.assertEqual(self.env["stock.move"].search_count(domain), before)
+
+    def test_stock_follows_the_configured_direction(self):
+        product = self._pull(self._closing(20))
+        config = self.instance.entity_config_ids.filtered(lambda c: c.entity == "stock_item")
+        config.source_of_truth = "odoo"
+        self._sync(self._closing(5))
+        self.assertEqual(product.qty_available, 20.0)
+        config.write({"source_of_truth": "bidirectional", "direction": "odoo_to_tally"})
+        self._sync(self._closing(5))
+        self.assertEqual(product.qty_available, 20.0)
+
+    def test_stock_items_are_always_read_in_full(self):
+        """Vouchers move stock without a new AlterID, whatever the delta option."""
+        self.env["tally.entity.config"].create({
+            "instance_id": self.instance.id, "entity": "uom", "enabled": True,
+            "direction": "both", "source_of_truth": "bidirectional"})
+        self.instance.use_tdl_delta = True
+        self.instance.entity_config_ids.write({"last_alterid": 50})
+        plan = dict(self.instance._pull_plan(include_vouchers=False))
+        self.assertIn("$AlterID", plan["uom"])
+        self.assertNotIn("$AlterID", plan["stock_item"])
+
+    def test_product_brings_its_missing_stock_groups_and_unit(self):
+        Category = self.env["product.category"]
+        parent = Category.create({"name": "Unsent Parent"})
+        child = Category.create({"name": "Unsent Child", "parent_id": parent.id})
+        linked = Category.create({"name": "Already In Tally"})
+        for entity in ("stock_group", "uom"):
+            self.env["tally.entity.config"].create({
+                "instance_id": self.instance.id, "entity": entity, "enabled": True,
+                "direction": "both", "source_of_truth": "bidirectional"})
+        unit = self.env.ref("uom.product_uom_unit")
+        for entity, record in (("stock_group", linked), ("uom", unit)):
+            self.env["tally.mapping"].create({
+                "instance_id": self.instance.id, "entity": entity, "last_origin": "tally",
+                "tally_guid": "linked-" + entity, "tally_name": record.name,
+                "odoo_model_name": record._name, "odoo_res_id": record.id})
+        Product = self.env["product.template"].with_context(tally_no_sync=False)
+        Product.create([{"name": "In Unsent", "categ_id": child.id},
+                        {"name": "In Linked", "categ_id": linked.id}])
+        queue = self.env["tally.sync.queue"].search([("instance_id", "=", self.instance.id)], order="id")
+        groups = queue.filtered(lambda q: q.entity == "stock_group")
+        self.assertEqual(groups.mapped("odoo_res_id"), [parent.id, child.id])
+        self.assertFalse(queue.filtered(lambda q: q.entity == "uom"), "a unit Tally already has is not sent")
+        self.assertEqual(len(queue.filtered(lambda q: q.entity == "stock_item")), 2)

@@ -216,12 +216,16 @@ def build_unit_xml(name, formal_name=None, decimal_places=0, uqc=None, guid=None
     """Build <UNIT> XML."""
     guid_tag = f'<GUID>{xml_escape(guid)}</GUID>' if guid else ''
     uqc_tag = f'<GSTREPUOM>{xml_escape(uqc)}</GSTREPUOM>' if uqc else ''
+    # Tally rejects a formal name equal to the symbol (DUPLICATE ORIGINAL NAME).
+    formal = (formal_name or "").strip()
+    formal_tag = (f'<ORIGINALNAME>{xml_escape(formal)}</ORIGINALNAME>'
+                  if formal and formal.lower() != (name or "").strip().lower() else '')
     return f"""<TALLYMESSAGE xmlns:UDF="TallyUDF">
   <UNIT NAME="{xml_escape(name)}" ACTION="Create">
     {guid_tag}
     <NAME>{xml_escape(name)}</NAME>
     <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>
-    <ORIGINALNAME>{xml_escape(formal_name or name)}</ORIGINALNAME>
+    {formal_tag}
     <DECIMALPLACES>{int(decimal_places or 0)}</DECIMALPLACES>
     {uqc_tag}
   </UNIT>

@@ -906,7 +906,10 @@ class TallyInstance(models.Model):
             if entity == "group" or entity in self.LEDGER_ENTITIES:
                 plan.append((entity, None))
             else:
-                from_aid = cfg.last_alterid if self.use_tdl_delta else None
+                # Vouchers move an item's closing balance without changing its
+                # AlterID, and the closing stock value is a total: always read
+                # every stock item.
+                from_aid = cfg.last_alterid if self.use_tdl_delta and entity != "stock_item" else None
                 plan.append((entity, tally_xml_builder.build_collection_export(
                     tally_xml_builder.COLLECTION_MAP[entity], company_name=company,
                     from_alterid=from_aid)))
@@ -952,6 +955,8 @@ class TallyInstance(models.Model):
             return 0
         processed = (engine.process_inbound_batch(key, records) or {}).get("processed", 0)
         if key == "stock_item":
+            processed += engine.refresh_stock_balances(records)
+
             def total(field):
                 return round(sum(abs(float(r.get(field) or 0.0)) for r in records), 2)
             self.write({"tally_opening_stock_value": total("opening_value"),
@@ -1005,7 +1010,7 @@ class TallyInstance(models.Model):
         queued_before = env["tally.sync.queue"].search_count([("instance_id", "=", self.id)])
         if "uom" in entities:
             # Only units products actually use; Odoo ships dozens of unused units.
-            env["product.template"].search(shared).uom_id._enqueue_tally_uom()
+            env["product.template"].search(shared).uom_id._enqueue_tally_uom(only_missing=True)
         if "stock_group" in entities:
             env["product.category"].search([])._enqueue_tally_stock_group()
         if "godown" in entities:
