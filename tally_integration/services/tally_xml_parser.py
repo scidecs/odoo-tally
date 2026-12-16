@@ -493,6 +493,13 @@ def _parse_single_voucher_element(v):
         # Godown
         godown = _clean_text(ie.find(".//BATCHALLOCATIONS.LIST"), "GODOWNNAME", "Main Location") if ie.find(".//BATCHALLOCATIONS.LIST") is not None else "Main Location"
 
+        allocations = []
+        for batch in ie.findall("BATCHALLOCATIONS.LIST"):
+            part = _clean_float(batch, "ACTUALQTY", 0.0) or _clean_float(batch, "BILLEDQTY", 0.0)
+            if part:
+                allocations.append({"godown": _clean_text(batch, "GODOWNNAME", "Main Location"),
+                                    "qty": abs(part) * direction if direction else part})
+
         acc_alloc = ie.find("ACCOUNTINGALLOCATIONS.LIST")
         inventory_entries.append({
             "account_ledger": _clean_text(acc_alloc, "LEDGERNAME") if acc_alloc is not None else "",
@@ -503,6 +510,7 @@ def _parse_single_voucher_element(v):
             "discount": disc,
             "gst_rate": gst_rate,
             "godown": godown,
+            "allocations": allocations,
         })
 
     # E-Way Bill details
