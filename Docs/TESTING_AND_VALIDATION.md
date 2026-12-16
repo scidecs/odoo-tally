@@ -64,7 +64,7 @@ Current regression coverage includes:
 - Outbound payment queue behavior.
 - Opening-balance balancing.
 - Inbound and outbound Stock Journal transfer behavior.
-- Stock Journal IN/source negative and OUT/destination positive structure.
+- Stock Journal OUT/source positive and IN/destination negative structure.
 - Sales, purchase and both return payload balance with tax.
 - XML attribute escaping and parser normalization.
 

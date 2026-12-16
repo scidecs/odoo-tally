@@ -458,12 +458,13 @@ def _parse_single_voucher_element(v):
 
     # Parse Inventory Entries
     inventory_entries = []
-    # Tally's Stock Journal export uses IN for source/consumption and OUT for
-    # destination/production, and may repeat the same lines in
+    # A Stock Journal lists stock coming in (destination/production) under IN and
+    # stock going out (source/consumption) under OUT, as verified on the closing
+    # balances of a live TallyPrime. It may repeat the same lines in
     # ALLINVENTORYENTRIES. The IN/OUT lists carry the direction explicitly, so
     # prefer them and never combine both representations.
-    inventory_nodes = ([(ie, -1) for ie in v.findall("INVENTORYENTRIESIN.LIST")]
-                       + [(ie, 1) for ie in v.findall("INVENTORYENTRIESOUT.LIST")])
+    inventory_nodes = ([(ie, -1) for ie in v.findall("INVENTORYENTRIESOUT.LIST")]
+                       + [(ie, 1) for ie in v.findall("INVENTORYENTRIESIN.LIST")])
     if not inventory_nodes:
         inventory_nodes = [(ie, None) for ie in (v.findall("ALLINVENTORYENTRIES.LIST")
                                                  or v.findall("INVENTORYENTRIES.LIST"))]
@@ -493,6 +494,13 @@ def _parse_single_voucher_element(v):
         # Godown
         godown = _clean_text(ie.find(".//BATCHALLOCATIONS.LIST"), "GODOWNNAME", "Main Location") if ie.find(".//BATCHALLOCATIONS.LIST") is not None else "Main Location"
 
+        allocations = []
+        for batch in ie.findall("BATCHALLOCATIONS.LIST"):
+            part = _clean_float(batch, "ACTUALQTY", 0.0) or _clean_float(batch, "BILLEDQTY", 0.0)
+            if part:
+                allocations.append({"godown": _clean_text(batch, "GODOWNNAME", "Main Location"),
+                                    "qty": abs(part) * direction if direction else part})
+
         acc_alloc = ie.find("ACCOUNTINGALLOCATIONS.LIST")
         inventory_entries.append({
             "account_ledger": _clean_text(acc_alloc, "LEDGERNAME") if acc_alloc is not None else "",
@@ -503,6 +511,7 @@ def _parse_single_voucher_element(v):
             "discount": disc,
             "gst_rate": gst_rate,
             "godown": godown,
+            "allocations": allocations,
         })
 
     # E-Way Bill details

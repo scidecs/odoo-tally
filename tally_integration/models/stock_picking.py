@@ -46,11 +46,12 @@ class StockPicking(models.Model):
                         "uom": tally_xml_builder.normalize_tally_uom(move[uom_field].name),
                     }
                     entries.extend([
-                        # The OUT collection determines movement direction in
-                        # Tally; quantity itself remains positive.
-                        dict(common, qty=qty, amount=-(qty * rate),
-                             godown=godown_name(instance, move.location_id)),
+                        # Amounts follow Tally's sign: stock going out is a
+                        # credit (positive), stock coming in a debit (negative).
+                        # The quantity itself stays positive.
                         dict(common, qty=qty, amount=qty * rate,
+                             godown=godown_name(instance, move.location_id)),
+                        dict(common, qty=qty, amount=-(qty * rate), incoming=True,
                              godown=godown_name(instance, move.location_dest_id)),
                     ])
                 if not entries:
