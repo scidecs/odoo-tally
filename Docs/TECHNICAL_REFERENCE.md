@@ -191,8 +191,8 @@ godown fields.
 
 Tally's native convention is:
 
-- `INVENTORYENTRIESIN.LIST`: source/consumption, negative amount.
-- `INVENTORYENTRIESOUT.LIST`: destination/production, positive amount.
+- `INVENTORYENTRIESOUT.LIST`: source/consumption (stock going out), positive amount.
+- `INVENTORYENTRIESIN.LIST`: destination/production (stock coming in), negative amount.
 
 The parser converts IN quantities to negative and OUT quantities to positive for the Odoo internal
 transfer upsert.
