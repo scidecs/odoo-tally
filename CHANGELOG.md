@@ -2,6 +2,51 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.3 (18.0.1.3.3 / 19.0.1.3.3 / 20.0.1.3.3) — 2026-12-16
+
+Quantities are taken from Tally and sent to Tally as they are, never assumed.
+
+### Corrected
+
+- An Odoo invoice line with quantity 0 was sent to Tally as quantity 1. It is no longer sent.
+- A Tally invoice item entered by amount only was imported as one unit of the product. It is now an
+  amount line without a product. Where Odoo's price precision cannot carry Tally's amount (100 for 3
+  units), the real quantity is kept and the difference goes on a rounding line.
+- **Stock Journals were synchronised backwards.** A transfer from godown A to B in Tally arrived in Odoo
+  as B to A, and the reverse for transfers sent to Tally. Totals were right, quantities per godown
+  were not.
+- Stock Journals also:
+  - A quantity spread over several godowns goes to each of them, not all to the first one.
+  - A line without a quantity moves nothing and is named in the sync log. Before, it was skipped
+    silently, or moved to the godown of another item.
+  - Consumption, losses and production are recognised. Products whose stock follows Tally take them
+    over with the closing balance. For products whose stock is kept in Odoo they are booked against
+    the production or inventory adjustment location. Products with automated valuation follow the
+    existing *Adjust Automated-Valuation Stock* option.
+  - Two journals with the same narration are no longer taken for one.
+  - A change or cancellation in Tally after the transfer was done in Odoo is reported in the log.
+- Cost centres could not be imported (*Invalid field account.analytic.plan.company_id*).
+- Products shared by several companies were assigned to one company by the import, which failed with
+  *company inconsistencies* when they had optional products. They now stay shared.
+- Products were treated as services when their name contained "fee" inside another word, as in
+  "Coffee", and received no stock.
+
+### Upgrading
+
+- Transfers already synchronised are not changed. The upgrade lists them in the sync log: check their
+  quantities per godown in Odoo and in Tally, and correct them with a transfer where needed.
+- Records quarantined by these errors stay in quarantine. Press *Retry Quarantined* on the Tally
+  connection after the upgrade.
+
+### Validated
+
+- 86 Odoo post-install tests on each of Odoo 18, 19 and 20.
+- Live TallyPrime on each version: transfers in both directions, one quantity split over two godowns,
+  production, consumption and loss, checked against Tally's own closing balances; invoices by amount
+  only, with unit prices that do not divide evenly, and with a zero-quantity line; cost centres.
+- The stock scenarios of 1.3.2 and the month-end tie-out repeated on each version: every ledger equal
+  at all 12 month ends, closing stock and profit equal to Tally's.
+
 ## 1.3.2 (18.0.1.3.2 / 19.0.1.3.2 / 20.0.1.3.2) — 2026-12-16
 
 Completes the stock corrections of 1.3.1.

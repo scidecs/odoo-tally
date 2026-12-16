@@ -156,7 +156,7 @@ in [Installation and Operations](Docs/INSTALLATION_AND_OPERATIONS.md).
 
 ## Validation status
 
-Releases 1.3.1 and 1.3.2 correct how stock quantities, units and stock groups are synchronised; see
+Releases 1.3.1 to 1.3.3 correct how stock quantities, units and stock groups are synchronised; see
 the [changelog](CHANGELOG.md). The month-end tie-out below was repeated on 1.3.2; the two-way matrix
 is from 1.3.0.
 
@@ -164,7 +164,7 @@ Release 1.3.0 passes, on each of Odoo 18, 19 and 20:
 
 - Python compilation, XML/manifest checks and cross-version guards (also run by GitHub Actions on
   every pull request, with the Odoo post-install tests).
-- 61 Odoo post-install tests with zero failures (74 in 1.3.2).
+- 61 Odoo post-install tests with zero failures (86 in 1.3.3).
 - A month-end tie-out of a live TallyPrime company (Indian chart, restrictive audit trail on):
   61 of 61 ledgers equal to Tally at all 12 month ends, nothing quarantined, all GST taxes carrying
   GST report tags (also with a non-Indian chart), closing stock in the books and profit for the
