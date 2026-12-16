@@ -196,8 +196,8 @@ method and legacy outstanding data.
 
 ### How are internal warehouse transfers represented?
 
-As a Tally Stock Journal with negative source/consumption IN rows and positive
-destination/production OUT rows. Inbound Stock Journals create Odoo internal transfers.
+As a Tally Stock Journal with positive source/consumption OUT rows and negative
+destination/production IN rows. Inbound Stock Journals create Odoo internal transfers.
 
 ### Why is automated-valuation stock adjustment disabled by default?
 
