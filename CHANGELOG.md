@@ -12,7 +12,10 @@ Quantities are taken from Tally and sent to Tally as they are, never assumed.
 - A Tally invoice item entered by amount only was imported as one unit of the product. It is now an
   amount line without a product. Where Odoo's price precision cannot carry Tally's amount (100 for 3
   units), the real quantity is kept and the difference goes on a rounding line.
-- Stock Journals:
+- **Stock Journals were synchronised backwards.** A transfer from godown A to B in Tally arrived in Odoo
+  as B to A, and the reverse for transfers sent to Tally. Totals were right, quantities per godown
+  were not.
+- Stock Journals also:
   - A quantity spread over several godowns goes to each of them, not all to the first one.
   - A line without a quantity moves nothing and is named in the sync log. Before, it was skipped
     silently, or moved to the godown of another item.
@@ -30,12 +33,19 @@ Quantities are taken from Tally and sent to Tally as they are, never assumed.
 
 ### Upgrading
 
+- Transfers already synchronised are not changed. The upgrade lists them in the sync log: check their
+  quantities per godown in Odoo and in Tally, and correct them with a transfer where needed.
 - Records quarantined by these errors stay in quarantine. Press *Retry Quarantined* on the Tally
   connection after the upgrade.
 
 ### Validated
 
 - 86 Odoo post-install tests on each of Odoo 18, 19 and 20.
+- Live TallyPrime on each version: transfers in both directions, one quantity split over two godowns,
+  production, consumption and loss, checked against Tally's own closing balances; invoices by amount
+  only, with unit prices that do not divide evenly, and with a zero-quantity line; cost centres.
+- The stock scenarios of 1.3.2 and the month-end tie-out repeated on each version: every ledger equal
+  at all 12 month ends, closing stock and profit equal to Tally's.
 
 ## 1.3.2 (18.0.1.3.2 / 19.0.1.3.2 / 20.0.1.3.2) — 2026-12-16
 

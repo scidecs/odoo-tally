@@ -476,12 +476,19 @@ class TestTallySyncEngine(TransactionCase):
         self.assertIn("Outbound Source", queue.payload)
         self.assertIn("Outbound Destination", queue.payload)
         root = ET.fromstring(queue.payload)
-        source_row = root.find(".//INVENTORYENTRIESIN.LIST")
-        destination_row = root.find(".//INVENTORYENTRIESOUT.LIST")
+        source_row = root.find(".//INVENTORYENTRIESOUT.LIST")
+        destination_row = root.find(".//INVENTORYENTRIESIN.LIST")
         self.assertIsNotNone(source_row)
         self.assertIsNotNone(destination_row)
-        self.assertLess(float(source_row.findtext("AMOUNT")), 0.0)
-        self.assertGreater(float(destination_row.findtext("AMOUNT")), 0.0)
+        self.assertIn("Outbound Source", source_row.findtext(".//GODOWNNAME"))
+        self.assertIn("Outbound Destination", destination_row.findtext(".//GODOWNNAME"))
+        self.assertGreater(float(source_row.findtext("AMOUNT")), 0.0)
+        self.assertLess(float(destination_row.findtext("AMOUNT")), 0.0)
+        # Read back, the journal is the same transfer.
+        from ..services.tally_xml_parser import parse_vouchers_from_xml
+        entries = parse_vouchers_from_xml(root)[0]["inventory_entries"]
+        self.assertEqual(SyncEngine._split_stock_journal(entries)[0],
+                         [("Outbound Transfer Product", 2.0, source.complete_name, destination.complete_name)])
 
     def test_outbound_invoice_and_return_payloads_balance_with_tax(self):
         engine = SyncEngine(self.env, self.instance)
