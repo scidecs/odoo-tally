@@ -7,9 +7,11 @@ that apply to the installed one. Those are shown on the Tally connection and in 
 a critical notice is posted once to each connection's chatter so its followers are told.
 
 What is sent: an anonymous install ID (a hash of the database UUID), the Odoo address
-(``web.base.url``), the main company's name and country, Odoo and module versions and edition,
-the number of companies and internal users, per connection its mode, state and record counts,
-and the contact name, email and phone only when someone entered them for alerts.
+(``web.base.url``), the names of the Odoo companies and the main company's country, the name of
+the Tally company each connection is linked to, Odoo and module versions and edition, the number
+of companies and internal users, per connection its mode, state and record counts, and the
+contact name, email and phone only when someone entered them for alerts. A renamed Odoo or Tally
+company is reported within the hour.
 Never sent: accounting, customer, product or stock data, Tally addresses or credentials.
 
 Settings > Tally Prime > Updates & Critical Alerts turns it off. A failed request never affects
@@ -113,6 +115,22 @@ class TallyUpdate(models.AbstractModel):
     def _contact_hash(self, contact):
         return hashlib.sha256(json.dumps(contact, sort_keys=True).encode()).hexdigest()[:16]
 
+    @api.model
+    def _identity(self):
+        """Names that identify the business; a change is reported within the hour."""
+        companies = self.env["res.company"].sudo().search([], order="id")
+        instances = self.env["tally.instance"].sudo().with_context(active_test=False).search([], order="id")
+        tally = []
+        for name in instances.mapped("tally_company"):
+            name = (name or "").strip()
+            if name and name not in tally:
+                tally.append(name)
+        return {
+            "company_name": companies[:1].name or "",
+            "company_names": companies.mapped("name"),
+            "tally_companies": tally,
+        }
+
     # ------------------------------------------------------------------ payload
     @api.model
     def _payload(self, event):
@@ -120,9 +138,12 @@ class TallyUpdate(models.AbstractModel):
         uuid = config_param(env, "database.uuid") or env.cr.dbname
         main = env["res.company"].sudo().search([], order="id", limit=1)
         base_url = config_param(env, "web.base.url") or ""
+        identity = self._identity()
         instances = []
         for inst in env["tally.instance"].sudo().with_context(active_test=False).search([]):
             instances.append({
+                "company": inst.company_id.name,
+                "tally_company": inst.tally_company or None,
                 "mode": inst.connection_mode,
                 "state": inst.state,
                 "active": inst.active,
@@ -143,6 +164,8 @@ class TallyUpdate(models.AbstractModel):
             "base_url": base_url[:300],
             "url_type": classify_url(base_url),
             "company_name": main.name,
+            "company_names": identity["company_names"],
+            "tally_companies": identity["tally_companies"],
             "country": main.country_id.code or None,
             "odoo_version": release.version,
             "odoo_edition": env["tally.instance"]._is_enterprise() and "enterprise" or "community",
@@ -180,6 +203,8 @@ class TallyUpdate(models.AbstractModel):
             return "upgrade"
         if self._param("usage_contact_hash") != self._contact_hash(self._contact()):
             return "register"
+        if self._param("usage_identity_hash") != self._contact_hash(self._identity()):
+            return "rename"
         try:
             last = fields.Datetime.to_datetime(last_sent)
         except Exception:
@@ -203,6 +228,7 @@ class TallyUpdate(models.AbstractModel):
         self._set("usage_last_sent", fields.Datetime.to_string(fields.Datetime.now()))
         self._set("usage_last_version", payload["module_version"])
         self._set("usage_contact_hash", self._contact_hash(payload["contact"]))
+        self._set("usage_identity_hash", self._contact_hash(self._identity()))
         self._store_answer(answer)
         return answer
 
