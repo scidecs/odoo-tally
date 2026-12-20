@@ -81,6 +81,17 @@ class TallyOnboarding(models.TransientModel):
         help="Direct mode: pull everything immediately and show the result. Large companies "
              "can take several minutes.")
     result_html = fields.Html(readonly=True, sanitize=False)
+    contact_name = fields.Char(
+        string="Your Name", default=lambda s: s.env["tally.update"]._contact()["name"])
+    contact_email = fields.Char(
+        string="Email for Critical Bug Alerts",
+        default=lambda s: s.env["tally.update"]._contact()["email"],
+        help="Optional. Scidecs emails you when a fix that affects your Tally books is released, "
+             "and when a new version is out. Used for nothing else.")
+    contact_phone = fields.Char(
+        string="Phone / WhatsApp",
+        default=lambda s: s.env["tally.update"]._contact()["phone"],
+        help="Optional, with country code. Only for critical bug alerts.")
 
     @api.model
     def default_get(self, fields_list):
@@ -154,6 +165,17 @@ class TallyOnboarding(models.TransientModel):
             })
         return self._reopen()
 
+    def _save_alert_contact(self):
+        """Keep the optional alert contact; report it shortly, outside this request."""
+        update = self.env["tally.update"]
+        update._validate_contact(self.contact_email, self.contact_phone)
+        if not (self.contact_email or self.contact_phone):
+            return
+        for key in ("name", "email", "phone"):
+            value = (self["contact_%s" % key] or "").strip()
+            update._set("contact_" + key, value.lower() if key == "email" else value)
+        update._trigger_soon()
+
     def action_back(self):
         self.state = "connect"
         return self._reopen()
@@ -198,6 +220,7 @@ class TallyOnboarding(models.TransientModel):
             "tally_educational_mode": self.tally_educational_mode,
         })
         self._apply_entity_choices(inst)
+        self._save_alert_contact()
         if self.reset_watermarks:
             inst.entity_config_ids.write({"last_alterid": 0})
         summary = _(

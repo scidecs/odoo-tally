@@ -154,6 +154,13 @@ in [Installation and Operations](Docs/INSTALLATION_AND_OPERATIONS.md).
 - Database UUID clone guard.
 - Configurable log retention and optional per-record audit logging.
 
+## Usage reporting and update alerts
+
+From 1.3.4 the module reports once a day to Scidecs so it can show update alerts: install ID, Odoo
+address, company name and country, versions, user and record counts, and an alert contact only if
+one was entered; never accounting, customer or stock data, Tally addresses or passwords. Details and
+the Off switch: [module README](tally_integration/README.md#usage-reporting-and-update-alerts).
+
 ## Validation status
 
 Releases 1.3.1 to 1.3.3 correct how stock quantities, units and stock groups are synchronised; see
@@ -164,7 +171,7 @@ Release 1.3.0 passes, on each of Odoo 18, 19 and 20:
 
 - Python compilation, XML/manifest checks and cross-version guards (also run by GitHub Actions on
   every pull request, with the Odoo post-install tests).
-- 61 Odoo post-install tests with zero failures (86 in 1.3.3).
+- 61 Odoo post-install tests with zero failures (97 in 1.3.4).
 - A month-end tie-out of a live TallyPrime company (Indian chart, restrictive audit trail on):
   61 of 61 ledgers equal to Tally at all 12 month ends, nothing quarantined, all GST taxes carrying
   GST report tags (also with a non-Indian chart), closing stock in the books and profit for the
