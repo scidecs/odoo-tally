@@ -46,7 +46,7 @@
                             </div>
                         </setting>
                         <setting id="tally_usage_reporting_setting" string="Usage Reporting &amp; Update Alerts"
-                                 help="Daily: install ID, this Odoo address, company name and country, Odoo and module version, user and record counts, and the alert contact above. Never accounting, customer or stock data, Tally addresses or passwords.">
+                                 help="Daily, and within the hour after a rename: install ID, this Odoo address, Odoo company names and country, the Tally company names, Odoo and module version, user and record counts, and the alert contact above. Never accounting, customer or stock data, Tally addresses or passwords.">
                             <field name="tally_usage_reporting" widget="radio" options="{'horizontal': true}"/>
                         </setting>
                     </block>
