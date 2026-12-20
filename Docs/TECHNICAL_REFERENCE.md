@@ -129,7 +129,8 @@ configurable on the instance.
 ### `tally.update` (abstract, 1.3.4)
 
 Usage reporting and update alerts. Hourly cron *Tally: update check and usage report* calls
-`_cron_report()`, which sends `install`, `upgrade`, `register` or a daily `heartbeat` to
+`_cron_report()`, which sends `install`, `upgrade`, `register`, `rename` (an Odoo or Tally company
+name changed, 1.3.5) or a daily `heartbeat` to
 `https://odootally-telemetry.vikram-dfa.workers.dev/v1/ping` (override with the system parameter
 `tally_integration.usage_endpoint`). The answer's latest version and advisories are kept in
 `tally_integration.update_*` parameters; `_notice_html()` renders the banner shown by
