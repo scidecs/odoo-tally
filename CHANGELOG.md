@@ -2,6 +2,21 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.8 (18.0.1.3.8 / 19.0.1.3.8 / 20.0.1.3.8) — 2026-12-20
+
+### Fixed
+
+- Apps Store page: the "Book a free consultation" and WhatsApp buttons could not be clicked,
+  because the store shows links to other websites as plain text. The page now offers an email
+  button, a QR code that opens WhatsApp on a phone, and the phone number and contact page as text.
+  The two buttons have space between them.
+
+### Added
+
+- *Settings > Tally Prime > Help from Scidecs*, and the last step of *Connect to Tally*, link to a
+  free first consultation (contact page, WhatsApp and email). These links open normally inside
+  Odoo.
+
 ## 1.3.7 (18.0.1.3.7 / 19.0.1.3.7 / 20.0.1.3.7) — 2026-12-20
 
 ### Changed

@@ -89,6 +89,15 @@
                     <div invisible="state != 'done'">
                         <div class="oe_title"><h2>3. Import finished</h2></div>
                         <field name="result_html" nolabel="1"/>
+                        <div class="alert alert-info mt-3 mb-0" role="status">
+                            <strong>Need help checking the import or going live?</strong>
+                            The Scidecs team that builds this connector offers a free first consultation.
+                            <div class="mt-2">
+                                <a href="https://www.scidecs.com/contact?source=odoo-app-tally" target="_blank" rel="noopener" role="button" class="btn btn-primary btn-sm me-2 mb-1">Book a free consultation</a>
+                                <a href="https://wa.me/918095195951?text=Hi%20Scidecs%2C%20I%20am%20using%20Odoo%20Tally%20Integration%20and%20need%20help%20with%20" target="_blank" rel="noopener" role="button" class="btn btn-secondary btn-sm me-2 mb-1">WhatsApp +91 80951 95951</a>
+                                <a href="mailto:hello@scidecs.com?subject=Odoo%20Tally%20Integration%20-%20free%20consultation" role="button" class="btn btn-link btn-sm mb-1">hello@scidecs.com</a>
+                            </div>
+                        </div>
                     </div>
                 </sheet>
                 <footer>
