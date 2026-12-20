@@ -1,15 +1,20 @@
 # -*- coding: utf-8 -*-
 {
     "name": "Odoo Tally Integration",
-    "summary": "Free Tally connector for Odoo and Tally Prime: two-way Odoo Tally sync of GST invoices, payments, ledgers and inventory via the Tally XML API",
+    "summary": "Free two-way Odoo Tally connector for TallyPrime in India: sync GST invoices, bills, payments, ledgers and stock. Odoo 18, 19, 20 Community and Enterprise",
     "description": """
-Odoo Tally Connector | Tally Prime Integration for Odoo 20
-==========================================================
-A free, native Odoo Tally connector for near-real-time, two-way Odoo Tally sync between Tally Prime
-and Odoo 20 Community or Enterprise, on Odoo.sh or on-premise. The Tally integration talks to the
-Tally XML API (the TallyPrime gateway on port 9000, also exposed by Tally ERP 9) directly or through
-an outbound-only agent. Configure Tally-first, Odoo-first, one-way or serialized bidirectional
-synchronization independently for every supported entity.
+Odoo Tally Integration | TallyPrime GST Connector for Odoo 20
+=============================================================
+A free, two-way Odoo Tally connector for Indian businesses that run Odoo 20 Community or
+Enterprise (Odoo.sh or on-premise) alongside TallyPrime. Sync GST sales invoices, purchase
+bills, credit and debit notes, receipts, payments, ledgers, stock items and godowns between
+Odoo and Tally, or move a Tally company into Odoo with the guided Connect & Import.
+
+The connector uses the Tally XML API (the TallyPrime gateway on port 9000), directly or through an
+outbound-only agent on the office network. Tally.ERP 9 exposes the same gateway; releases are
+validated on TallyPrime, so confirm Tally.ERP 9 companies in UAT first. Configure Tally-first,
+Odoo-first, one-way or serialized bidirectional synchronization independently for every
+supported entity.
 
 Supported master data includes groups, general accounts, parties, units of measure, stock groups,
 stock items, godowns/locations, cost centres, taxes, and currencies. Supported transactions include
@@ -20,7 +25,7 @@ Configure Tally-first, Odoo-first, or bidirectional ownership with serialized pr
 SHA-256 echo suppression. The module includes a durable outbound queue, token-authenticated routes
 for the optional on-premise agent, and native list, pivot, and graph monitoring views.
 """,
-    "version": "20.0.1.3.5",
+    "version": "20.0.1.3.6",
     "category": "Accounting",
     "author": "Scidecs",
     "maintainer": "Scidecs",

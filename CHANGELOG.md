@@ -2,6 +2,18 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.6 (18.0.1.3.6 / 19.0.1.3.6 / 20.0.1.3.6) — 2026-12-20
+
+### Changed
+
+- Apps Store listing: the summary and description name TallyPrime, GST, India and Odoo 18, 19
+  and 20 Community and Enterprise. A new FAQ explains moving a Tally company into Odoo with
+  Connect & Import.
+- Store page corrections: 99 automated tests per version (was 86) and Odoo 18, 19 and 20 in the
+  closing banner (was Odoo 18 only).
+
+No change to how the module works.
+
 ## 1.3.5 (18.0.1.3.5 / 19.0.1.3.5 / 20.0.1.3.5) — 2026-12-20
 
 ### Changed
