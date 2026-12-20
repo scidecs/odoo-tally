@@ -2,6 +2,17 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.7 (18.0.1.3.7 / 19.0.1.3.7 / 20.0.1.3.7) — 2026-12-20
+
+### Changed
+
+- Apps Store page: a "Get help" section with a free first consultation, three services (set-up and
+  go-live, Tally to Odoo migration, support and custom work), the Scidecs contact page, WhatsApp
+  and phone +91 80951 95951 and email. A short help strip near the top links to the same contacts.
+- Fixed the closing banner's contact button, which showed blank on the store.
+
+No change to how the module works.
+
 ## 1.3.6 (18.0.1.3.6 / 19.0.1.3.6 / 20.0.1.3.6) — 2026-12-20
 
 ### Changed
