@@ -29,6 +29,19 @@ expert services.
 It is an independently developed third-party/community connector unless Scidecs separately states a
 current verified partnership. Tally/TallyPrime and Odoo trademarks belong to their owners.
 
+### Does the module send any data to Scidecs?
+
+From 1.3.4, once a day, so it can tell you when a bug fix or a new version is available: an install
+ID, the Odoo address, the main company's name and country, the Odoo and module versions, user and
+record counts, and the alert email/phone only if you entered them. Never accounting, customer,
+product or stock data, Tally addresses or passwords. Turn it off in *Settings > Tally Prime >
+Usage Reporting & Update Alerts*; the update alerts stop with it.
+
+### Why should I register an email for critical bug alerts?
+
+Tally holds statutory books. Versions 1.3.1 to 1.3.3 fixed bugs that changed stock quantities, and
+a database left on an old version keeps them. Registered contacts are told when such a fix is out.
+
 ## Compatibility and scope
 
 ### Which Odoo version is supported?

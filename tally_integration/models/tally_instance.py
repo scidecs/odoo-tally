@@ -194,6 +194,8 @@ class TallyInstance(models.Model):
     orphan_count = fields.Integer(compute="_compute_counts")
     quarantine_count = fields.Integer(compute="_compute_counts")
     synced_today = fields.Integer(string="Synced Today", compute="_compute_counts")
+    update_notice = fields.Html(
+        string="Update Status", compute="_compute_update_notice", sanitize=False)
 
     sql_constraints(
         locals(),
@@ -239,6 +241,11 @@ class TallyInstance(models.Model):
                 ("create_date", ">=", fields.Datetime.to_string(
                     fields.Datetime.now().replace(hour=0, minute=0, second=0, microsecond=0))),
                 ("status", "!=", "error")])
+
+    def _compute_update_notice(self):
+        notice = self.env["tally.update"]._notice_html()
+        for rec in self:
+            rec.update_notice = notice
 
     # ------------------------------------------------------------------ edition
     @api.model
