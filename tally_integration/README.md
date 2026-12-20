@@ -14,12 +14,21 @@ customization services are available from Scidecs; no paid activation is require
 
 | Odoo | Module version | Branch |
 |---|---|---|
-| 18.0 Community / Enterprise | 18.0.1.3.3 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
-| 19.0 Community / Enterprise | 19.0.1.3.3 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
-| 20.0 Community / Enterprise | 20.0.1.3.3 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
+| 18.0 Community / Enterprise | 18.0.1.3.4 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
+| 19.0 Community / Enterprise | 19.0.1.3.4 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
+| 20.0 Community / Enterprise | 20.0.1.3.4 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
 
 Releases are validated against TallyPrime. Tally.ERP 9 exposes the same XML gateway; validate
 Tally.ERP 9 companies in UAT before go-live.
+
+## What's new in 1.3.4 (20 December 2026)
+
+- Update alerts: the Tally connection and Settings show when a newer version or a critical fix is
+  waiting, and a critical fix is posted to the connection's chatter.
+- Optional registration for critical bug alerts by email and phone / WhatsApp.
+- A daily usage report to Scidecs makes the alerts possible; see
+  [Usage reporting and update alerts](#usage-reporting-and-update-alerts) for what it contains and
+  how to turn it off.
 
 ## What's new in 1.3.3 (16 December 2026)
 
@@ -117,6 +126,24 @@ onboarding scenarios (both systems new, Tally already in use, Odoo already in us
 on all three versions ran 12 times with 45 ledger-balance audits and zero differences.
 
 The full history is in [CHANGELOG.md](CHANGELOG.md).
+
+## Usage reporting and update alerts
+
+Once a day, and right after install, upgrade or a change of the alert contact, the module sends
+Scidecs:
+
+- an install ID (a SHA-256 hash of the database UUID) and the Odoo address (`web.base.url`);
+- the main company's name and country, the number of companies and of internal users;
+- the Odoo version and edition and the module version;
+- per Tally connection: mode, state, inventory mode, educational mode, last pull date and record
+  counts (mappings, failed, quarantined, synced today);
+- the alert name, email and phone, only if someone entered them.
+
+It never sends accounting, customer, product or stock data, Tally addresses, agent tokens or
+passwords. The answer is the latest version and the bug notices that apply to the installed one.
+
+Turn it off in *Settings > Tally Prime > Usage Reporting & Update Alerts*. Off also stops the
+update alerts. Questions: hello@scidecs.com.
 
 ## Upgrading from an earlier release
 
