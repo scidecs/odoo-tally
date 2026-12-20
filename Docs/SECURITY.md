@@ -75,6 +75,17 @@ details. Apply the organization's retention and access policy.
 - Redact customer data before sharing support evidence.
 - Never publish database dumps or real accounting XML with the open-source module.
 
+### Usage reporting (1.3.4 and later)
+
+The `tally.update` model sends one HTTPS POST a day (and after install, upgrade or a change of the
+alert contact) to the Scidecs update service. Contents: install ID (SHA-256 of `database.uuid`),
+`web.base.url`, main company name and country, Odoo/module versions and edition, company and
+internal-user counts, per connection its mode, state and record counts, and the optional alert
+contact. Excluded: accounting, partner, product and stock data, Tally host/port/URL, credentials and
+agent tokens. The service stores no IP addresses. Disable with the system parameter
+`tally_integration.usage_reporting = off` (Settings > Tally Prime). Responses are size-limited,
+only HTTPS links are kept, and all text is escaped before display.
+
 ## 8. Threat scenarios
 
 ### Unauthorized gateway write

@@ -17,3 +17,4 @@ from . import product_template
 from . import account_account
 from . import master_outbound
 from . import stock_picking
+from . import tally_update

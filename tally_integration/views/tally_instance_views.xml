@@ -76,6 +76,9 @@
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,online,offline"/>
                 </header>
+                <div invisible="not update_notice">
+                    <field name="update_notice" nolabel="1"/>
+                </div>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_mappings" type="object"

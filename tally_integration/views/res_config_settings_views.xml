@@ -9,6 +9,9 @@
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
                 <app data-string="Tally Prime" string="Tally Prime" name="tally_integration" groups="tally_integration.group_tally_manager">
+                    <div class="px-3 pt-3" invisible="not tally_update_notice">
+                        <field name="tally_update_notice" nolabel="1"/>
+                    </div>
                     <block title="Source of Truth &amp; Conflict Policy" name="tally_sot_setting_container">
                         <setting id="tally_default_source_setting" string="Default Source of Truth" help="Determines the winning system when data is changed simultaneously in both Odoo and Tally.">
                             <field name="tally_default_source"/>
@@ -24,6 +27,27 @@
                             <div class="mt8">
                                 <button name="%(action_tally_account_type_map)d" type="action" string="Configure Account Mappings" class="btn btn-secondary" icon="fa-table"/>
                             </div>
+                        </setting>
+                    </block>
+                    <block title="Updates &amp; Critical Alerts" name="tally_updates_container">
+                        <setting id="tally_alert_contact_setting" string="Get Critical Bug Alerts"
+                                 help="Tally is a statutory record. Register an email (and optionally a phone) and Scidecs tells you when a fix that affects your books is released. Used only for that.">
+                            <div class="row mt8">
+                                <label for="tally_contact_name" class="col-lg-4 o_light_label"/>
+                                <field name="tally_contact_name" placeholder="Accounts manager"/>
+                            </div>
+                            <div class="row">
+                                <label for="tally_contact_email" class="col-lg-4 o_light_label"/>
+                                <field name="tally_contact_email" placeholder="name@company.com" widget="email"/>
+                            </div>
+                            <div class="row">
+                                <label for="tally_contact_phone" class="col-lg-4 o_light_label"/>
+                                <field name="tally_contact_phone" placeholder="+91 98xxx xxxxx" widget="phone"/>
+                            </div>
+                        </setting>
+                        <setting id="tally_usage_reporting_setting" string="Usage Reporting &amp; Update Alerts"
+                                 help="Daily: install ID, this Odoo address, company name and country, Odoo and module version, user and record counts, and the alert contact above. Never accounting, customer or stock data, Tally addresses or passwords.">
+                            <field name="tally_usage_reporting" widget="radio" options="{'horizontal': true}"/>
                         </setting>
                     </block>
                     <block title="Monitoring &amp; Audit Logs" name="tally_monitoring_container">

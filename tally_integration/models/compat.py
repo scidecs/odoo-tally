@@ -43,3 +43,10 @@ def uom_decimal_places(uom):
         return 0
     text = ("%.6f" % rounding).rstrip("0")
     return len(text.split(".")[1]) if "." in text else 0
+
+
+def set_config_param(env, key, value):
+    """Write a system parameter (``set_param`` was replaced by typed setters in 20)."""
+    params = env["ir.config_parameter"].sudo()
+    setter = getattr(params, "set_str", None) or params.set_param
+    return setter(key, value if value not in (None, "") else False)
