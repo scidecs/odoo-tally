@@ -14,12 +14,16 @@ customization services are available from Scidecs; no paid activation is require
 
 | Odoo | Module version | Branch |
 |---|---|---|
-| 18.0 Community / Enterprise | 18.0.1.3.5 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
-| 19.0 Community / Enterprise | 19.0.1.3.5 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
-| 20.0 Community / Enterprise | 20.0.1.3.5 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
+| 18.0 Community / Enterprise | 18.0.1.3.6 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
+| 19.0 Community / Enterprise | 19.0.1.3.6 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
+| 20.0 Community / Enterprise | 20.0.1.3.6 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
 
 Releases are validated against TallyPrime. Tally.ERP 9 exposes the same XML gateway; validate
 Tally.ERP 9 companies in UAT before go-live.
+
+## What's new in 1.3.6 (20 December 2026)
+
+- Clearer Apps Store listing (summary, description and FAQ); no change to how the module works.
 
 ## What's new in 1.3.5 (20 December 2026)
 
