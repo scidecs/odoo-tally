@@ -2,6 +2,41 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.4 (18.0.1.3.4 / 19.0.1.3.4 / 20.0.1.3.4) — 2026-12-20
+
+Update alerts. Tally holds statutory books, and 1.3.1 to 1.3.3 fixed bugs that changed stock and
+ledgers; a database left on an old version keeps those bugs. This release tells you when a fix is
+waiting.
+
+### Added
+
+- **Update alerts.** When a newer version or a bug fix for the installed version is available, the
+  Tally connection and *Settings > Tally Prime* show it at the top, red for a critical fix, with a
+  link to the update. A critical notice is also posted once to each connection's chatter, so its
+  followers are told.
+- **Register for critical bug alerts (optional).** The import wizard and *Settings > Tally Prime >
+  Updates & Critical Alerts* take a name, an email and a phone / WhatsApp number. Scidecs uses them
+  only to tell you about critical fixes and new versions. Leave them empty to not register.
+- **Usage reporting.** To check for updates the module reports once a day, and right after
+  install, upgrade or a change of the alert contact, to Scidecs: an install ID (a hash of the
+  database UUID), the Odoo address (`web.base.url`), the main company's name and country, the Odoo
+  version and edition, the module version, the number of companies and internal users, per Tally
+  connection its mode, state and record counts, and the alert contact if one was entered. It never
+  sends accounting, customer, product or stock data, Tally addresses, tokens or passwords.
+  *Settings > Tally Prime > Usage Reporting & Update Alerts > Off* stops it, and with it the update
+  alerts. A failed request never affects synchronisation.
+
+### Upgrading
+
+- Nothing to do. The first report runs within an hour of the upgrade (job *Tally: update check and
+  usage report*).
+
+### Validated
+
+- 97 Odoo post-install tests on each of Odoo 18, 19 and 20, including when reports are sent, what
+  they contain, the Off switch, a failed request, and that a notice is posted only once.
+- Each version reported to the live update service and received the notices for an older version.
+
 ## 1.3.3 (18.0.1.3.3 / 19.0.1.3.3 / 20.0.1.3.3) — 2026-12-16
 
 Quantities are taken from Tally and sent to Tally as they are, never assumed.
