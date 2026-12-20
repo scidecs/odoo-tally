@@ -14,12 +14,17 @@ customization services are available from Scidecs; no paid activation is require
 
 | Odoo | Module version | Branch |
 |---|---|---|
-| 18.0 Community / Enterprise | 18.0.1.3.4 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
-| 19.0 Community / Enterprise | 19.0.1.3.4 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
-| 20.0 Community / Enterprise | 20.0.1.3.4 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
+| 18.0 Community / Enterprise | 18.0.1.3.5 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
+| 19.0 Community / Enterprise | 19.0.1.3.5 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
+| 20.0 Community / Enterprise | 20.0.1.3.5 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
 
 Releases are validated against TallyPrime. Tally.ERP 9 exposes the same XML gateway; validate
 Tally.ERP 9 companies in UAT before go-live.
+
+## What's new in 1.3.5 (20 December 2026)
+
+- The usage report also carries the names of the Odoo companies and of the Tally company each
+  connection is linked to, and a renamed company is reported within the hour.
 
 ## What's new in 1.3.4 (20 December 2026)
 
@@ -129,17 +134,19 @@ The full history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Usage reporting and update alerts
 
-Once a day, and right after install, upgrade or a change of the alert contact, the module sends
-Scidecs:
+Once a day, and right after install, upgrade, a change of the alert contact or a renamed Odoo or
+Tally company (within the hour), the module sends Scidecs:
 
 - an install ID (a SHA-256 hash of the database UUID) and the Odoo address (`web.base.url`);
-- the main company's name and country, the number of companies and of internal users;
+- the names of the Odoo companies, the main company's country, the number of companies and of
+  internal users;
+- the name of the Tally company each connection is linked to (from 1.3.5);
 - the Odoo version and edition and the module version;
 - per Tally connection: mode, state, inventory mode, educational mode, last pull date and record
   counts (mappings, failed, quarantined, synced today);
 - the alert name, email and phone, only if someone entered them.
 
-It never sends accounting, customer, product or stock data, Tally addresses, agent tokens or
+It never sends accounting, customer, product or stock data, Tally host or port, agent tokens or
 passwords. The answer is the latest version and the bug notices that apply to the installed one.
 
 Turn it off in *Settings > Tally Prime > Usage Reporting & Update Alerts*. Off also stops the
