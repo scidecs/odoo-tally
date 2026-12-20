@@ -50,6 +50,16 @@
                             <field name="tally_usage_reporting" widget="radio" options="{'horizontal': true}"/>
                         </setting>
                     </block>
+                    <block title="Help from Scidecs" name="tally_help_container">
+                        <setting id="tally_help_setting" string="Need help? Free first consultation"
+                                 help="Set-up and go-live, Tally to Odoo migration, custom TDL fields and vouchers, training and support, from the team that builds this connector.">
+                            <div class="mt8">
+                                <a href="https://www.scidecs.com/contact?source=odoo-app-tally" target="_blank" rel="noopener" role="button" class="btn btn-primary btn-sm me-2 mb-1">Book a free consultation</a>
+                                <a href="https://wa.me/918095195951?text=Hi%20Scidecs%2C%20I%20am%20using%20Odoo%20Tally%20Integration%20and%20need%20help%20with%20" target="_blank" rel="noopener" role="button" class="btn btn-secondary btn-sm me-2 mb-1">WhatsApp +91 80951 95951</a>
+                                <a href="mailto:hello@scidecs.com?subject=Odoo%20Tally%20Integration%20-%20free%20consultation" role="button" class="btn btn-link btn-sm mb-1">hello@scidecs.com</a>
+                            </div>
+                        </setting>
+                    </block>
                     <block title="Monitoring &amp; Audit Logs" name="tally_monitoring_container">
                         <setting id="tally_logs_setting" string="Sync Logs &amp; Identity Mappings" help="Real-time audit log of all master and voucher transactions between Odoo and Tally.">
                             <div class="mt8">
