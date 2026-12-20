@@ -68,6 +68,16 @@
                                 <field name="run_now" invisible="connection_mode != 'direct'"/>
                             </group>
                         </group>
+                        <group string="Critical bug alerts (optional)">
+                            <div class="text-muted" colspan="2">
+                                Tally holds your statutory books. Leave an email and Scidecs
+                                tells you when a fix that affects them is released. Used only for
+                                that; change it any time in Settings.
+                            </div>
+                            <field name="contact_name"/>
+                            <field name="contact_email" widget="email" placeholder="name@company.com"/>
+                            <field name="contact_phone" widget="phone" placeholder="+91 98xxx xxxxx"/>
+                        </group>
                         <div class="text-muted">
                             Order of import: company set-up, chart of accounts, masters (units,
                             stock groups, godowns, parties, taxes, items), opening balances, then
