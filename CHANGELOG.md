@@ -2,6 +2,22 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.5 (18.0.1.3.5 / 19.0.1.3.5 / 20.0.1.3.5) — 2026-12-20
+
+### Changed
+
+- The usage report also carries the name of every Odoo company and the name of the Tally company
+  each connection is linked to (per connection and as a list). A renamed Odoo or Tally company is
+  reported within the hour, so Scidecs knows who to contact when a critical fix is released. The
+  Tally host, port and credentials are still never sent. Turning *Usage Reporting & Update Alerts*
+  off stops it.
+
+### Validated
+
+- 99 Odoo post-install tests on each of Odoo 18, 19 and 20, including a renamed Odoo company and a
+  renamed Tally company each reported once.
+- Each version reported to the live update service, then reported the new names after a rename.
+
 ## 1.3.4 (18.0.1.3.4 / 19.0.1.3.4 / 20.0.1.3.4) — 2026-12-20
 
 Update alerts. Tally holds statutory books, and 1.3.1 to 1.3.3 fixed bugs that changed stock and
