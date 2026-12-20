@@ -126,6 +126,18 @@ configurable on the instance.
 - `tally.discovered.company`: companies observed by the optional agent.
 - `tally.onboarding`: initial import/mapping workflow.
 
+### `tally.update` (abstract, 1.3.4)
+
+Usage reporting and update alerts. Hourly cron *Tally: update check and usage report* calls
+`_cron_report()`, which sends `install`, `upgrade`, `register` or a daily `heartbeat` to
+`https://odootally-telemetry.vikram-dfa.workers.dev/v1/ping` (override with the system parameter
+`tally_integration.usage_endpoint`). The answer's latest version and advisories are kept in
+`tally_integration.update_*` parameters; `_notice_html()` renders the banner shown by
+`tally.instance.update_notice` and `res.config.settings.tally_update_notice`, and `_announce()`
+posts each critical advisory once to every active connection's chatter. Nothing is sent while
+tests run, or when `tally_integration.usage_reporting` is `off`. Alert contact:
+`tally_integration.contact_name/_email/_phone`.
+
 ## 5. Standard Odoo hooks
 
 | Odoo model | Outbound entity/event |

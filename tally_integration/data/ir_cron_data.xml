@@ -39,5 +39,15 @@
             <field name="interval_type">days</field>
             <field name="active" eval="True"/>
         </record>
+
+        <record id="cron_tally_update_check" model="ir.cron">
+            <field name="name">Tally: update check and usage report</field>
+            <field name="model_id" ref="model_tally_update"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_report()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">hours</field>
+            <field name="active" eval="True"/>
+        </record>
     </data>
 </odoo>
