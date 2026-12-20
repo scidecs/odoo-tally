@@ -38,6 +38,7 @@ class TestTallyUpdate(TransactionCase):
         super().setUp()
         # Start from a database that has never reported.
         for key in ("usage_reporting", "usage_last_sent", "usage_last_version", "usage_contact_hash",
+                    "usage_identity_hash",
                     "update_latest", "update_note", "update_url", "update_advisories",
                     "update_announced", "contact_name", "contact_email", "contact_phone"):
             self.update._set(key, False)
@@ -155,3 +156,25 @@ class TestTallyUpdate(TransactionCase):
         settings.execute()
         self.assertEqual(self.update._contact()["email"], "ops@acme.in")
         self.assertEqual(self.env["res.config.settings"].create({}).tally_usage_reporting, "on")
+
+    def test_names_are_sent(self):
+        self.instance.tally_company = "Abc Traders Pvt Ltd"
+        payload = self.update._payload("heartbeat")
+        self.assertIn("Abc Traders Pvt Ltd", payload["tally_companies"])
+        self.assertIn(self.env.company.name, payload["company_names"])
+        row = [i for i in payload["instances"] if i["tally_company"] == "Abc Traders Pvt Ltd"]
+        self.assertEqual(row[0]["company"], self.instance.company_id.name)
+
+    def test_rename_is_reported(self):
+        sent, fake = self._post()
+        with fake:
+            self.update._report()
+            self.assertIsNone(self.update._report())
+            self.instance.company_id.name = "Renamed Company Ltd"
+            self.update._report()
+            self.assertIsNone(self.update._report(), "a rename is reported once")
+            self.instance.tally_company = "Renamed Tally Co"
+            self.update._report()
+        self.assertEqual([p["event"] for p in sent], ["install", "rename", "rename"])
+        self.assertIn("Renamed Company Ltd", sent[1]["company_names"])
+        self.assertIn("Renamed Tally Co", sent[2]["tally_companies"])
