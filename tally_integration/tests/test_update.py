@@ -9,7 +9,7 @@ from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
 from ..models.compat import config_param
-from ..models.tally_update import classify_url, version_tuple
+from ..models.tally_update import MODULE, classify_url, version_tuple
 
 ANSWER = {
     "ok": True, "latest": "9.9.9", "latest_note": "Newer.",
@@ -40,7 +40,7 @@ class TestTallyUpdate(TransactionCase):
         for key in ("usage_reporting", "usage_last_sent", "usage_last_version", "usage_contact_hash",
                     "usage_identity_hash",
                     "update_latest", "update_note", "update_url", "update_advisories",
-                    "update_announced", "contact_name", "contact_email", "contact_phone"):
+                    "update_announced", "update_todo_ids", "update_todo_version", "contact_name", "contact_email", "contact_phone"):
             self.update._set(key, False)
 
     def _post(self, answer=ANSWER):
@@ -178,3 +178,36 @@ class TestTallyUpdate(TransactionCase):
         self.assertEqual([p["event"] for p in sent], ["install", "rename", "rename"])
         self.assertIn("Renamed Company Ltd", sent[1]["company_names"])
         self.assertIn("Renamed Tally Co", sent[2]["tally_companies"])
+
+    def _answer(self, latest, advisories=()):
+        self.update._store_answer({"ok": True, "latest": latest, "latest_note": "Fixes", "advisories": list(advisories),
+                                  "download_url": "https://apps.odoo.com/apps/modules/{serie}/" + MODULE})
+        self.update._sync_update_todos()
+        ids = json.loads(self.update._param("update_todo_ids") or "[]")
+        return self.env["mail.activity"].browse(ids).exists()
+
+    def test_update_todo_once_per_version_and_cleared(self):
+        admin = self.env.ref("base.user_admin")
+        installed = ".".join(self.update._module_version().split(".")[2:])
+        self.assertFalse(self._answer(installed), "Up to date: nobody is disturbed")
+        todos = self._answer("9.9.8")
+        self.assertIn(admin, todos.user_id)
+        self.assertTrue(all(user.has_group("base.group_system") for user in todos.user_id))
+        self.assertEqual(len(todos), len(todos.user_id))
+        mine = todos.filtered(lambda a: a.user_id == admin)
+        self.assertIn("9.9.8", mine.summary)
+        self.assertIn("apps.odoo.com", mine.note)
+        self.assertEqual(mine.date_deadline, fields.Date.context_today(mine), "Counted on the activity icon")
+        self.assertEqual(self._answer("9.9.8"), todos, "Same version: no second to-do")
+        mine.unlink()
+        self.assertNotIn(admin, self._answer("9.9.8").user_id, "Dismissed: not asked again for this version")
+        newer = self._answer("9.9.9", [{"id": "X", "severity": "critical", "title": "<b>Bug</b>", "fixed_in": "9.9.9"}])
+        self.assertIn(admin, newer.user_id)
+        self.assertFalse((todos - mine).exists())
+        self.assertNotIn("<b>Bug</b>", newer[0].note)
+        self.assertFalse(self._answer(installed), "Upgraded: the to-dos are removed")
+        self.assertFalse(newer.exists())
+
+    def test_update_todo_respects_off_switch(self):
+        self.update._set("usage_reporting", "off")
+        self.assertFalse(self._answer("9.9.9"))
