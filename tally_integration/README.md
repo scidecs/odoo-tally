@@ -14,12 +14,17 @@ customization services are available from Scidecs; no paid activation is require
 
 | Odoo | Module version | Branch |
 |---|---|---|
-| 18.0 Community / Enterprise | 18.0.1.3.8 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
-| 19.0 Community / Enterprise | 19.0.1.3.8 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
-| 20.0 Community / Enterprise | 20.0.1.3.8 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
+| 18.0 Community / Enterprise | 18.0.1.3.9 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
+| 19.0 Community / Enterprise | 19.0.1.3.9 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
+| 20.0 Community / Enterprise | 20.0.1.3.9 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
 
 Releases are validated against TallyPrime. Tally.ERP 9 exposes the same XML gateway; validate
 Tally.ERP 9 companies in UAT before go-live.
+
+## What's new in 1.3.9 (24 December 2026)
+
+- When an update is available, each administrator gets one to-do in Odoo with the download link and
+  steps. It is removed after the upgrade.
 
 ## What's new in 1.3.8 (20 December 2026)
 
@@ -164,7 +169,7 @@ It never sends accounting, customer, product or stock data, Tally host or port, 
 passwords. The answer is the latest version and the bug notices that apply to the installed one.
 
 Turn it off in *Settings > Tally Prime > Usage Reporting & Update Alerts*. Off also stops the
-update alerts. Questions: hello@scidecs.com.
+update alerts and the administrators' update to-do (from 1.3.9). Questions: hello@scidecs.com.
 
 ## Upgrading from an earlier release
 
