@@ -4,7 +4,8 @@
 Once a day, and right after install, upgrade or a change of the alert contact, the module
 tells Scidecs which version runs where, and gets back the latest version and the bug notices
 that apply to the installed one. Those are shown on the Tally connection and in Settings, and
-a critical notice is posted once to each connection's chatter so its followers are told.
+a critical notice is posted once to each connection's chatter so its followers are told. Each
+administrator also gets one to-do per new version, removed after the upgrade.
 
 What is sent: an anonymous install ID (a hash of the database UUID), the Odoo address
 (``web.base.url``), the names of the Odoo companies and the main company's country, the name of
@@ -36,7 +37,8 @@ from .compat import config_param, set_config_param
 _logger = logging.getLogger(__name__)
 
 ENDPOINT = "https://odootally-telemetry.vikram-dfa.workers.dev/v1/ping"
-P = "tally_integration."
+MODULE = "tally_integration"
+P = MODULE + "."
 HEARTBEAT = timedelta(hours=23)
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
@@ -272,6 +274,11 @@ class TallyUpdate(models.AbstractModel):
     @api.model
     def _cron_report(self):
         self._report()
+        try:
+            with self.env.cr.savepoint():
+                self._sync_update_todos()
+        except Exception:  # a reminder must never stop the update check
+            _logger.exception("%s update reminder could not be prepared", MODULE)
 
     @api.model
     def _trigger_soon(self):
@@ -282,10 +289,10 @@ class TallyUpdate(models.AbstractModel):
 
     # ------------------------------------------------------------------ display
     @api.model
-    def _notice_html(self):
-        """Banner for the connection form and Settings; empty when up to date."""
+    def _update_status(self):
+        """What is waiting for this database, or ``None`` when it is up to date or reporting is off."""
         if not self._enabled():
-            return False
+            return None
         installed = self._module_version()
         latest = self._param("update_latest") or ""
         try:
@@ -296,10 +303,80 @@ class TallyUpdate(models.AbstractModel):
         open_ = [a for a in advisories if version_tuple(a.get("fixed_in")) > current]
         newer = latest and version_tuple(latest) > current
         if not open_ and not newer:
+            return None
+        url = (self._param("update_url") or "").replace("{serie}", release.serie)
+        candidates = [a.get("fixed_in") for a in open_] + ([latest] if newer else [])
+        return {
+            "installed": installed,
+            "latest": latest,
+            "advisories": open_,
+            "critical": any(a.get("severity") == "critical" for a in open_),
+            "url": url,
+            "target": ".".join(str(n) for n in max(version_tuple(v) for v in candidates)),
+        }
+
+    @api.model
+    def _sync_update_todos(self):
+        """Ask every administrator once per new version to upgrade; clear the to-dos once it is done."""
+        status = self._update_status()
+        try:
+            ids = [int(i) for i in json.loads(self._param("update_todo_ids") or "[]")]
+        except (TypeError, ValueError):
+            ids = []
+        if status and self._param("update_todo_version") == status["target"]:
+            return
+        if not status and not ids:
+            return
+        # Only to-dos this app created: their ids are kept in a system parameter.
+        self.env["mail.activity"].sudo().browse(ids).exists().filtered(
+            lambda a: a.res_model == "res.partner" and MODULE in (a.note or "")).unlink()
+        created = []
+        if status:
+            admins = self.env["res.users"].sudo().search([("share", "=", False)]).filtered(
+                lambda user: user.has_group("base.group_system"))
+            partner = self.env["res.company"].sudo().search([], order="id", limit=1).partner_id
+            for user in admins[:20]:
+                created += partner.with_context(mail_activity_quick_update=True).activity_schedule(
+                    "mail.mail_activity_data_todo",
+                    # Due today: Odoo shows no number on the activity icon for later dates.
+                    date_deadline=fields.Date.context_today(self),
+                    summary=_("Update Odoo Tally Integration to %s", status["target"]),
+                    note=self._todo_note(status),
+                    user_id=user.id,
+                ).ids
+        self._set("update_todo_ids", json.dumps(created))
+        self._set("update_todo_version", status["target"] if status else "")
+
+    @api.model
+    def _todo_note(self, status):
+        parts = [Markup("<p>%s</p>") % _(
+            "This database runs version %(installed)s of Odoo Tally Integration. Version %(target)s is available.",
+            installed=status["installed"], target=status["target"])]
+        fixes = [a.get("title") for a in status["advisories"]] or [self._param("update_note")]
+        fixes = [fix for fix in fixes if fix]
+        if fixes:
+            parts.append(Markup("<p>%s</p><ul>%s</ul>") % (
+                _("It fixes:"), Markup("").join(Markup("<li>%s</li>") % fix for fix in fixes)))
+        steps = []
+        if status["url"]:
+            steps.append(Markup("<a href='%s' target='_blank' rel='noopener'>%s</a>") % (
+                status["url"], _("Download the update")))
+        steps += [
+            _("Replace the folder %s in your addons folder with the new one.", MODULE),
+            _("Restart Odoo."),
+            _("Open Apps, find Odoo Tally Integration and choose Upgrade."),
+        ]
+        parts.append(Markup("<ol>%s</ol>") % Markup("").join(Markup("<li>%s</li>") % step for step in steps))
+        return Markup("").join(parts)
+
+    @api.model
+    def _notice_html(self):
+        """Banner for the connection form and Settings; empty when up to date."""
+        status = self._update_status()
+        if not status:
             return False
-        serie = release.serie
-        url = (self._param("update_url") or "").replace("{serie}", serie)
-        critical = any(a.get("severity") == "critical" for a in open_)
+        installed, latest, url = status["installed"], status["latest"], status["url"]
+        open_, critical = status["advisories"], status["critical"]
         parts = []
         if open_:
             parts.append(Markup("<b>%s</b>") % (
@@ -312,13 +389,11 @@ class TallyUpdate(models.AbstractModel):
                     if a.get("url") else "")
                 for a in open_)
             parts.append(Markup("<ul class='mb-1'>%s</ul>") % items)
-        version_line = _("Installed: %(installed)s. Latest: %(latest)s.",
-                         installed=installed, latest=latest or "-")
+        version_line = _("Installed: %(installed)s. Latest: %(latest)s.", installed=installed, latest=latest or "-")
         parts.append(Markup("<div>%s %s</div>") % (version_line, self._param("update_note") or ""))
         if url:
             parts.append(Markup("<div><a href='%s' target='_blank' rel='noopener'>%s</a> %s</div>") % (
-                url, _("Download the update"),
-                _("then upgrade the module in Apps and restart Odoo.")))
+                url, _("Download the update"), _("then replace the app folder, restart Odoo and upgrade the module in Apps.")))
         css = "alert-danger" if critical else "alert-warning"
         return Markup("<div class='alert %s mb-0' role='alert'>%s</div>") % (css, Markup("").join(parts))
 

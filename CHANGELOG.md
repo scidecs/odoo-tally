@@ -2,6 +2,21 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.3.9 (18.0.1.3.9 / 19.0.1.3.9 / 20.0.1.3.9) — 2026-12-24
+
+### Added
+
+- Update to-do: when a newer version or a critical fix is out, each administrator gets one to-do per
+  version in Odoo's activity menu, with the download link and the upgrade steps. It is removed after
+  the upgrade and does not come back for the same version once dismissed. *Settings > Tally Prime >
+  Usage Reporting & Update Alerts* turns it off with the other alerts.
+
+### Changed
+
+- The update notice on the connection and in Settings lists the upgrade steps in the right order.
+
+No change to synchronisation or to what the module reports.
+
 ## 1.3.8 (18.0.1.3.8 / 19.0.1.3.8 / 20.0.1.3.8) — 2026-12-20
 
 ### Fixed
