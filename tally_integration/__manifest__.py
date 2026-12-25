@@ -25,14 +25,14 @@ Configure Tally-first, Odoo-first, or bidirectional ownership with serialized pr
 SHA-256 echo suppression. The module includes a durable outbound queue, token-authenticated routes
 for the optional on-premise agent, and native list, pivot, and graph monitoring views.
 """,
-    "version": "20.0.1.3.9",
+    "version": "20.0.1.4.0",
     "category": "Accounting",
     "author": "Scidecs",
     "maintainer": "Scidecs",
     "website": "https://www.scidecs.com",
     "support": "hello@scidecs.com",
     "license": "LGPL-3",
-    "images": ["static/description/assets/store_hero_v3.png"],
+    "images": ["static/description/cover.png"],
     "depends": ["base", "mail", "account", "uom", "product", "stock", "analytic"],
     "data": [
         "security/tally_security.xml",
@@ -49,6 +49,7 @@ for the optional on-premise agent, and native list, pivot, and graph monitoring 
         "views/tally_discovered_company_views.xml",
         "views/res_config_settings_views.xml",
         "wizard/tally_onboarding_views.xml",
+        "data/tally_welcome_data.xml",
         "views/tally_menus.xml",
     ],
     "application": True,
