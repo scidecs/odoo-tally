@@ -167,6 +167,17 @@ class TestTallyXMLTransform(unittest.TestCase):
             tally_xml_parser.parse_tally_xml_root(xml_str))[0]
         self.assertEqual(voucher["inventory_entries"][0]["gst_rate"], 18.0)
 
+    def test_inventory_gst_rate_is_the_total_of_the_duty_heads(self):
+        for rates, total in (((9, 9, 18), 18.0), ((9, 9, 0), 18.0), ((0, 0, 0), 0.0)):
+            heads = "".join(
+                "<RATEDETAILS.LIST><GSTRATEDUTYHEAD>%s</GSTRATEDUTYHEAD><GSTRATE>%s</GSTRATE></RATEDETAILS.LIST>" % x
+                for x in zip(("CGST", "SGST/UTGST", "IGST", "Cess"), rates + (12,)))
+            voucher = tally_xml_parser.parse_vouchers_from_xml(tally_xml_parser.parse_tally_xml_root(
+                "<ENVELOPE><VOUCHER VCHTYPE='Sales'><VOUCHERNUMBER>S-1</VOUCHERNUMBER><ALLINVENTORYENTRIES.LIST>"
+                "<STOCKITEMNAME>Item</STOCKITEMNAME><ACTUALQTY>1 Nos</ACTUALQTY><AMOUNT>-100</AMOUNT>" + heads
+                + "</ALLINVENTORYENTRIES.LIST></VOUCHER></ENVELOPE>"))[0]
+            self.assertEqual(voucher["inventory_entries"][0]["gst_rate"], total)
+
     def test_unit_without_a_different_formal_name_omits_it(self):
         """Tally answers DUPLICATE ORIGINAL NAME when both names are equal."""
         for formal in (None, "kg", "KG"):

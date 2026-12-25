@@ -45,6 +45,13 @@ class TallyOnboarding(models.TransientModel):
     connection_message = fields.Text(readonly=True)
     tally_books_from = fields.Date(related="instance_id.tally_books_from")
 
+    odoo_role = fields.Selection(
+        [("full", "Odoo: bring vouchers and opening balances from Tally"),
+         ("operational", "Tally: send invoices and payments from Odoo to Tally")],
+        string="Who keeps the books?",
+        help="Odoo: Tally's chart, masters, opening balances and vouchers are imported. "
+             "Tally: Odoo is used for sales, purchases and stock, and Tally stays the "
+             "accounting system. Vouchers and opening balances are then not imported.")
     coa_mode = fields.Selection(
         [("import", "Import CoA from Tally"),
          ("map", "Map to existing Odoo CoA")],
@@ -113,6 +120,8 @@ class TallyOnboarding(models.TransientModel):
                 "history_from": inst.history_from or inst.tally_books_from,
                 "tally_educational_mode": inst.tally_educational_mode,
             })
+            if inst.entity_config_ids:  # already set up once: show the answer in use
+                res["odoo_role"] = inst.odoo_role
         return res
 
     # ------------------------------------------------------------------
@@ -199,6 +208,10 @@ class TallyOnboarding(models.TransientModel):
         """Step 3: set up the company and run the first import in order."""
         self.ensure_one()
         inst = self.instance_id or self._ensure_instance()
+        inst._change_odoo_role(self.odoo_role or inst.odoo_role)
+        books_in_tally = inst.odoo_role == "operational"
+        if books_in_tally:
+            self.write({"sync_opening_balance": False, "sync_history": False})
         if self.connection_mode == "direct" and not self.connection_ok:
             ok, message = inst._check_tally_company()
             if not ok:
@@ -212,7 +225,7 @@ class TallyOnboarding(models.TransientModel):
             if msg:
                 notes.append(msg)
         history_from = self.history_from or inst.tally_books_from
-        if not self.sync_history:
+        if not self.sync_history and not books_in_tally:
             history_from = fields.Date.context_today(self)
         inst.write({
             "coa_mode": self.coa_mode,
@@ -241,8 +254,8 @@ class TallyOnboarding(models.TransientModel):
                 "tag": "display_notification",
                 "params": {
                     "title": _("Onboarding queued"),
-                    "message": _("The full import runs on the next %s. Watch progress in the "
-                                 "Sync Logs.", where),
+                    "message": _("The import runs on the next %s. Watch progress in the Sync Logs.", where)
+                               + (" " + self._books_in_tally_message() if books_in_tally else ""),
                     "type": "success",
                     "sticky": False,
                 },
@@ -254,6 +267,19 @@ class TallyOnboarding(models.TransientModel):
         self.write({"state": "done",
                     "result_html": self._result_html(inst, started, pulled, notes)})
         return self._reopen()
+
+    def _books_in_tally_message(self):
+        return _("Tally keeps the books, so vouchers and opening balances were not imported from Tally. "
+                 "To import them, run Connect to Tally again and choose Odoo under Who keeps the books?")
+
+    def _not_imported(self, inst):
+        """Names of the vouchers and balances the connection does not read from Tally."""
+        Config = self.env["tally.entity.config"]
+        labels = dict(Config._fields["entity"]._description_selection(self.env))
+        names = ("opening_balance",) + tuple(inst.PULL_VOUCHER_ENTITIES)
+        read = inst.entity_config_ids.filtered(
+            lambda c: c.enabled and c.direction in ("tally_to_odoo", "both")).mapped("entity")
+        return [labels.get(e, e) for e in names if e not in read]
 
     def _result_html(self, inst, started, pulled, notes):
         errors = self.env["tally.sync.log"].search_count([
@@ -273,6 +299,16 @@ class TallyOnboarding(models.TransientModel):
         if quarantined:
             attention.append(_("%s Tally records quarantined: open Operations > Inbound "
                                "Quarantine, correct them and retry.", quarantined))
+        if inst.odoo_role == "operational":
+            attention.append(self._books_in_tally_message())
+        else:
+            skipped = self._not_imported(inst)
+            if skipped:
+                attention.append(_("Not imported, because it is switched off or not set to come from "
+                                   "Tally under Configuration > Entity Configuration: %s.", ", ".join(skipped)))
+            if not self.sync_history:
+                attention.append(_("Earlier vouchers were not imported, as you chose. Odoo's balances "
+                                   "will not equal Tally's."))
         if not inst.company_id.partner_id.state_id:
             attention.append(_("The company has no State: Indian GST place of supply needs it."))
         html = Markup("<p>%s</p>") % _("%(n)s records imported from '%(co)s'.",

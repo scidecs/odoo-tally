@@ -8,8 +8,9 @@ from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
-from ..models.compat import config_param
+from ..models.compat import config_param, set_config_param
 from ..models.tally_update import MODULE, classify_url, version_tuple
+from ..models.tally_welcome import ASKED
 
 ANSWER = {
     "ok": True, "latest": "9.9.9", "latest_note": "Newer.",
@@ -211,3 +212,35 @@ class TestTallyUpdate(TransactionCase):
     def test_update_todo_respects_off_switch(self):
         self.update._set("usage_reporting", "off")
         self.assertFalse(self._answer("9.9.9"))
+
+    def test_contact_prompt_asked_once(self):
+        todo = self.env.ref(MODULE + ".todo_scidecs_welcome")
+        self.assertEqual(todo.sequence, 100, "Other apps' set-up screens go first")
+        self.assertEqual(todo.action_id.type, "ir.actions.server")
+        admin = self.env.ref("base.user_admin")
+        set_config_param(self.env, ASKED, "")
+        action = self.env["ir.actions.server"].browse(todo.action_id.id).with_user(admin).run()
+        self.assertIn(MODULE + ".action_scidecs_welcome", action["url"])
+        self.assertEqual(self.env.ref(MODULE + ".action_scidecs_welcome").res_model, "tally.welcome")
+        again = self.env["tally.welcome"].with_user(admin)._welcome_action()
+        self.assertNotIn("welcome", again.get("url", ""), "Asked only once")
+
+    def test_contact_prompt_not_shown(self):
+        welcome = self.env["tally.welcome"].with_user(self.env.ref("base.user_admin"))
+        set_config_param(self.env, ASKED, "")
+        self.update._set("contact_phone", "+91 98765 43210")
+        self.assertNotIn("welcome", welcome._welcome_action().get("url", ""), "Contact known")
+        self.update._set("contact_phone", "")
+        self.update._set("usage_reporting", "off")
+        self.assertNotIn("welcome", welcome._welcome_action().get("url", ""), "Reporting off")
+
+    def test_contact_prompt_buttons(self):
+        Welcome = self.env["tally.welcome"].with_user(self.env.ref("base.user_admin"))
+        with self.assertRaises(UserError):
+            Welcome.create({"contact_name": "Asha"}).action_welcome_save()
+        with self.assertRaises(UserError):
+            Welcome.create({"contact_email": "asha"}).action_welcome_save()
+        Welcome.create({"contact_email": "asha@example.in"}).action_welcome_skip()
+        self.assertFalse(self.update._contact()["email"], "Skip saves nothing")
+        self.assertTrue(Welcome.create({"contact_email": "Asha@example.in"}).action_welcome_save()["type"])
+        self.assertEqual(self.update._contact()["email"], "asha@example.in")

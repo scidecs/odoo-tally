@@ -1415,8 +1415,10 @@ class SyncEngine:
             _("GST reporting set-up for %s copied from Odoo tax %s.") % (tax.name, source.name),
             record_name=tax.name, odoo_model_name=tax._name, odoo_res_id=tax.id)
 
-    def _find_or_create_tax(self, tax_name, rate=0.0, tax_type="sale"):
-        """Find or create matching account.tax in Odoo with Indian GST & TDS support."""
+    def _find_or_create_tax(self, tax_name, rate=0.0, tax_type="sale", ledger=None):
+        """Find or create matching account.tax in Odoo with Indian GST & TDS support.
+
+        ``ledger``: the Tally ledger the tax posts to, when it is not ``tax_name``."""
         Tax = self.env["account.tax"]
         tax = Tax.search([
             ("name", "=ilike", tax_name),
@@ -1424,7 +1426,7 @@ class SyncEngine:
             ("company_id", "=", self.company.id),
         ], limit=1)
         if tax:
-            self._ensure_tax_account(tax, tax_name, tax_type)
+            self._ensure_tax_account(tax, ledger or tax_name, tax_type)
         if not tax:
             import re
             m = re.search(r"(\d+(?:\.\d+)?)\s*%", tax_name)
@@ -1490,8 +1492,38 @@ class SyncEngine:
                 if tg:
                     tax_vals["tax_group_id"] = tg.id
                 tax = Tax.create(tax_vals)
-                self._ensure_tax_account(tax, tax_name, tax_type)
+                self._ensure_tax_account(tax, ledger or tax_name, tax_type)
         return tax
+
+    def _item_taxes(self, gst_rate, tax_entries, tax_type, tax_ledgers):
+        """Odoo taxes of one item line, given its GST rate in Tally.
+
+        The voucher's own tax ledgers decide which taxes apply (CGST and SGST, or
+        IGST); the item's rate only picks between ledgers of different rates. A
+        ledger without a rate ("Output CGST") gets one tax per rate, posting to
+        that ledger's account. ``tax_ledgers`` collects ``{tax id: ledger tax id}``
+        so the result can be compared with Tally ledger by ledger.
+        """
+        taxes = self.env["account.tax"]
+        for led, _amt, base in tax_entries:
+            if not base:
+                continue
+            component = self._gst_component(led)
+            if component in ("cess", "tds", "tcs"):
+                taxes |= base
+                continue
+            wanted = gst_rate / 2.0 if component in ("cgst", "sgst", "utgst") else gst_rate
+            if abs(base.amount - wanted) < 0.0001:
+                taxes |= base
+            elif not base.amount:
+                tax = self._find_or_create_tax("%s %g%%" % (led, wanted), rate=wanted, tax_type=tax_type, ledger=led)
+                account = self._account_for_ledger(led)
+                posts_to = (tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids).filtered(
+                    lambda l: l.repartition_type == "tax").account_id
+                if getattr(self.instance, "coa_mode", "import") == "map" or posts_to == account:
+                    tax_ledgers[tax.id] = base.id
+                    taxes |= tax
+        return taxes
 
     # ------------------------------------------------------------------ helpers
     def _is_mapped_elsewhere(self, record, entities):
@@ -1573,9 +1605,11 @@ class SyncEngine:
             and self.company.currency_id.compare_amounts(m.amount_total, amount) == 0)
         return candidates if len(candidates) == 1 else self.env["account.move"]
 
-    def _matches_tally(self, move, party_amount, tax_entries):
+    def _matches_tally(self, move, party_amount, tax_entries, tax_ledgers=None):
         """True when the Odoo-computed document equals the Tally voucher: same
-        total and, per Tally tax ledger, the same tax amount."""
+        total and, per Tally tax ledger, the same tax amount. ``tax_ledgers`` maps a
+        tax made for one rate of a ledger to that ledger's own tax."""
+        tax_ledgers = tax_ledgers or {}
         currency = self.company.currency_id
         if currency.compare_amounts(move.amount_total, party_amount) != 0:
             return False
@@ -1587,7 +1621,8 @@ class SyncEngine:
             expected[tax.id] = expected.get(tax.id, 0.0) + abs(amt)
         got = {}
         for line in tax_lines:
-            got[line.tax_line_id.id] = got.get(line.tax_line_id.id, 0.0) + abs(line.amount_currency)
+            key = tax_ledgers.get(line.tax_line_id.id, line.tax_line_id.id)
+            got[key] = got.get(key, 0.0) + abs(line.amount_currency)
         if set(got) != set(expected):
             return False
         return all(currency.compare_amounts(got[k], expected[k]) == 0 for k in expected)
@@ -1662,7 +1697,9 @@ class SyncEngine:
             "Purchase Account" if is_purchase_side else "Sales Account", default_type=default_acc_type)
 
         price_digits = self.env["decimal.precision"].precision_get("Product Price")
-        lines, exact_lines = [], []
+        lines, exact_lines, tax_ledgers = [], [], {}
+        # Once Tally sends a rate for any item, an item without one is exempt.
+        has_item_rates = any(float(ie.get("gst_rate") or 0.0) for ie in inv_entries)
         for ie in inv_entries:
             product = self._get_or_create_product(ie.get("item"))
             tally_qty = abs(float(ie.get("qty") or 0.0))
@@ -1679,16 +1716,8 @@ class SyncEngine:
             item_tax_ids = []
             item_gst_rate = abs(float(ie.get("gst_rate") or 0.0))
             if item_gst_rate:
-                interstate = bool(partner and partner.state_id and self.company.state_id
-                                  and partner.state_id != self.company.state_id)
-                if interstate:
-                    item_tax_ids = self._find_or_create_tax(
-                        "IGST %.2f%%" % item_gst_rate, rate=item_gst_rate, tax_type=tax_type).ids
-                else:
-                    half = item_gst_rate / 2.0
-                    item_tax_ids = (self._find_or_create_tax("CGST %.2f%%" % half, rate=half, tax_type=tax_type)
-                                    | self._find_or_create_tax("SGST %.2f%%" % half, rate=half, tax_type=tax_type)).ids
-            elif tax_ids and not mixed_tax_rates:
+                item_tax_ids = self._item_taxes(item_gst_rate, tax_entries, tax_type, tax_ledgers).ids
+            elif tax_ids and not mixed_tax_rates and not has_item_rates:
                 item_tax_ids = tax_ids
             rounding = 0.0
             item_vals = {
@@ -1800,7 +1829,7 @@ class SyncEngine:
             vals["invoice_line_ids"] = lines
             move = Move.create(vals)
 
-        if not self._matches_tally(move, party_amount, tax_entries):
+        if not self._matches_tally(move, party_amount, tax_entries, tax_ledgers):
             # Odoo's tax computation cannot reproduce this voucher (GST on expense
             # ledgers, custom rates, per-line rounding...): book Tally's exact lines.
             move.invoice_line_ids.unlink()

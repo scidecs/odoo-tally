@@ -16,3 +16,4 @@ access_tally_account_type_map_manager,tally.account.type.map.manager,model_tally
 access_tally_discovered_company_user,tally.discovered.company.user,model_tally_discovered_company,group_tally_user,1,0,0,0
 access_tally_discovered_company_manager,tally.discovered.company.manager,model_tally_discovered_company,group_tally_manager,1,1,1,1
 access_tally_onboarding_manager,tally.onboarding.manager,model_tally_onboarding,group_tally_manager,1,1,1,1
+access_tally_welcome,tally.welcome,model_tally_welcome,base.group_system,1,1,1,1
