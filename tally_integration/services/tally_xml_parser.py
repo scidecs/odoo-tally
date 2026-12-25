@@ -484,7 +484,18 @@ def _parse_single_voucher_element(v):
             or _clean_float(ie, "BASICRATEOFINVOICETAX", 0.0)
         )
         if not gst_rate:
+            # TallyPrime lists every duty head: CGST 9, SGST/UTGST 9, IGST 18.
+            # The item's GST rate is their total, not the first head.
+            heads = {}
+            for rate_node in ie.findall(".//RATEDETAILS.LIST"):
+                head = _clean_text(rate_node, "GSTRATEDUTYHEAD").upper()
+                heads[head] = heads.get(head) or _clean_float(rate_node, "GSTRATE", 0.0)
+            gst_rate = heads.get("IGST") or sum(
+                v for k, v in heads.items() if k in ("CGST", "SGST", "UTGST", "SGST/UTGST"))
+        if not gst_rate:
             for rate_node in ie.findall(".//RATEDETAILS.LIST") + ie.findall(".//GSTRATEDETAILS.LIST"):
+                if _clean_text(rate_node, "GSTRATEDUTYHEAD").upper() in ("CESS", "STATE CESS"):
+                    continue
                 gst_rate = (_clean_float(rate_node, "GSTRATE", 0.0)
                             or _clean_float(rate_node, "GSTPERCENTAGE", 0.0)
                             or _clean_float(rate_node, "GSTRATEVALUATION", 0.0))

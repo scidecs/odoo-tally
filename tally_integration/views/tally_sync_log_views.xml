@@ -6,9 +6,9 @@
         <field name="arch" type="xml">
             <list string="Sync Logs" create="false">
                 <field name="create_date"/>
-                <field name="instance_id"/>
-                <field name="direction"/>
-                <field name="entity"/>
+                <field name="instance_id" optional="hide"/>
+                <field name="direction" width="120px"/>
+                <field name="entity" width="190px"/>
                 <field name="message"/>
                 <field name="status" widget="badge"
                        decoration-success="status == 'success'"

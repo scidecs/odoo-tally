@@ -14,12 +14,21 @@ customization services are available from Scidecs; no paid activation is require
 
 | Odoo | Module version | Branch |
 |---|---|---|
-| 18.0 Community / Enterprise | 18.0.1.3.9 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
-| 19.0 Community / Enterprise | 19.0.1.3.9 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
-| 20.0 Community / Enterprise | 20.0.1.3.9 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
+| 18.0 Community / Enterprise | 18.0.1.4.0 | [`18.0`](https://github.com/scidecs/odoo-tally/tree/18.0) |
+| 19.0 Community / Enterprise | 19.0.1.4.0 | [`19.0`](https://github.com/scidecs/odoo-tally/tree/19.0) |
+| 20.0 Community / Enterprise | 20.0.1.4.0 | [`20.0`](https://github.com/scidecs/odoo-tally/tree/20.0) (PostgreSQL 16+) |
 
 Releases are validated against TallyPrime. Tally.ERP 9 exposes the same XML gateway; validate
 Tally.ERP 9 companies in UAT before go-live.
+
+## What's new in 1.4.0 (25 December 2026)
+
+- GST on imported item invoices is recorded as Odoo tax when Tally sends a GST rate on the items. Before, it
+  arrived as plain invoice lines: totals were right, but Odoo's tax reports missed it. Vouchers imported
+  earlier are not changed until they are altered in Tally.
+- *Connect to Tally* asks who keeps the books and names everything that was not imported.
+- An administrator is asked once, after an install or upgrade from Apps, for an update contact. *Skip* sends
+  no contact details.
 
 ## What's new in 1.3.9 (24 December 2026)
 

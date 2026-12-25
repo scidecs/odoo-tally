@@ -28,7 +28,7 @@ SOURCE_OF_TRUTH_SELECTION = [
     ("tally", "Tally (accounting system master)"),
     ("odoo", "Odoo (ERP master)"),
     ("tally_master", "Tally master (Odoo read-only)"),
-    ("bidirectional", "Bidirectional (serialized arrival order)"),
+    ("bidirectional", "Both, in order of arrival"),
 ]
 
 DIRECTION_SELECTION = [
