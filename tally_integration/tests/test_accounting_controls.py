@@ -3,6 +3,7 @@
 by the live Tally -> Odoo month-end tie-out of 2026-12-12."""
 from odoo.tests import TransactionCase, tagged
 
+from ..services import tally_xml_parser
 from ..services.sync_engine import SyncEngine
 
 
@@ -286,3 +287,111 @@ class TestTallyAccountingControls(TransactionCase):
         self.assertEqual(wizard.state, "connect")
         self.assertFalse(wizard.connection_ok)
         self.assertIn("A Co, B Co", wizard.connection_message)
+
+    # ------------------------------------------------ GST rates on item lines
+    def _item_invoice(self, guid, items, taxes, ledgers=()):
+        """Import a sales voucher with item lines ``(amount, rate details)`` through the parser."""
+        import json
+        index = json.loads(self.instance.tally_ledger_index)
+        for led in list(taxes) + list(ledgers):
+            index[led.lower()] = {"party": False, "tax": True, "chain": ["duties & taxes"], "parent": "Duties & Taxes"}
+        self.instance.tally_ledger_index = json.dumps(index)
+        heads = "".join
+        body = heads(
+            "<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>Controls Item</STOCKITEMNAME><RATE>%s/Nos</RATE>"
+            "<AMOUNT>%s</AMOUNT><ACTUALQTY> 1 Nos</ACTUALQTY><BILLEDQTY> 1 Nos</BILLEDQTY>"
+            "<ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>Controls Sales</LEDGERNAME><AMOUNT>%s</AMOUNT>"
+            "</ACCOUNTINGALLOCATIONS.LIST>%s</ALLINVENTORYENTRIES.LIST>" % (a, a, a, heads(
+                "<RATEDETAILS.LIST><GSTRATEDUTYHEAD>%s</GSTRATEDUTYHEAD><GSTRATE>%s</GSTRATE></RATEDETAILS.LIST>" % r
+                for r in (("CGST", rate / 2), ("SGST/UTGST", rate / 2), ("IGST", rate), ("Cess", 0))))
+            for a, rate in items)
+        total = sum(a for a, _r in items) + sum(taxes.values())
+        body += "<LEDGERENTRIES.LIST><LEDGERNAME>Controls Customer</LEDGERNAME><AMOUNT>%s</AMOUNT></LEDGERENTRIES.LIST>" % -total
+        body += heads("<LEDGERENTRIES.LIST><LEDGERNAME>%s</LEDGERNAME><AMOUNT>%s</AMOUNT></LEDGERENTRIES.LIST>" % x
+                      for x in taxes.items())
+        root = tally_xml_parser.parse_tally_xml_root(
+            '<ENVELOPE><VOUCHER VCHTYPE="Sales"><GUID>%s</GUID><ALTERID>900</ALTERID><DATE>20260901</DATE>'
+            "<VOUCHERTYPENAME>Sales</VOUCHERTYPENAME><VOUCHERNUMBER>%s</VOUCHERNUMBER>"
+            "<PARTYLEDGERNAME>Controls Customer</PARTYLEDGERNAME><ISINVOICE>Yes</ISINVOICE>%s</VOUCHER></ENVELOPE>"
+            % (guid, guid, body))
+        self._engine().process_vouchers(tally_xml_parser.parse_vouchers_from_xml(root))
+        move = self._record_for(guid)
+        self.assertAlmostEqual(move.amount_total, total, places=2)
+        return move
+
+    def _tax_by_account(self, move):
+        out = {}
+        for line in move.line_ids.filtered("tax_line_id"):
+            out[line.account_id.name] = round(out.get(line.account_id.name, 0.0) - line.balance, 2)
+        return out
+
+    def test_item_gst_rate_uses_the_vouchers_tax_ledgers(self):
+        """TallyPrime sends CGST 9, SGST 9 and IGST 18 on each item: GST must be Odoo tax."""
+        taxes = {"Ctl Output CGST 9%": 90.0, "Ctl Output SGST 9%": 90.0}
+        move = self._item_invoice("ctl-gst-local", [(1000.0, 18)], taxes)
+        self.assertAlmostEqual(move.amount_tax, 180.0, places=2)
+        self.assertEqual(self._tax_by_account(move), taxes)
+        self.assertEqual(len(move.invoice_line_ids), 1, "GST is not an invoice line")
+
+    def test_item_gst_rate_interstate(self):
+        move = self._item_invoice("ctl-gst-inter", [(1000.0, 18)], {"Ctl Output IGST 18%": 180.0})
+        self.assertEqual(self._tax_by_account(move), {"Ctl Output IGST 18%": 180.0})
+
+    def test_item_gst_rates_mixed_and_exempt(self):
+        taxes = {"Ctl Output CGST 9%": 90.0, "Ctl Output SGST 9%": 90.0,
+                 "Ctl Output CGST 2.5%": 5.0, "Ctl Output SGST 2.5%": 5.0}
+        move = self._item_invoice("ctl-gst-mixed", [(1000.0, 18), (200.0, 5), (300.0, 0)], taxes)
+        self.assertAlmostEqual(move.amount_tax, 190.0, places=2)
+        self.assertEqual(self._tax_by_account(move), taxes)
+
+    def test_item_gst_rate_with_a_ledger_that_has_no_rate(self):
+        """One "Output CGST" ledger for every rate: a tax per rate, one account."""
+        taxes = {"Ctl Output CGST": 95.0, "Ctl Output SGST": 95.0}
+        move = self._item_invoice("ctl-gst-norate", [(1000.0, 18), (200.0, 5)], taxes)
+        self.assertAlmostEqual(move.amount_tax, 190.0, places=2)
+        self.assertEqual(self._tax_by_account(move), taxes)
+        self.assertEqual(sorted(set(move.line_ids.tax_line_id.mapped("amount"))), [2.5, 9.0])
+
+    def test_item_gst_that_odoo_cannot_reproduce_keeps_tallys_lines(self):
+        taxes = {"Ctl Output CGST 9%": 77.0, "Ctl Output SGST 9%": 77.0}
+        move = self._item_invoice("ctl-gst-odd", [(1000.0, 18)], taxes)
+        self.assertEqual(move.amount_tax, 0.0)
+        self.assertEqual(set(move.invoice_line_ids.mapped("name")) - {"Controls Item"}, set(taxes))
+
+    # ------------------------------------------------ who keeps the books
+    def _guided(self, role, **vals):
+        from unittest.mock import patch
+        Instance = type(self.env["tally.instance"])
+        wizard = self.env["tally.onboarding"].create(dict({
+            "name": "Ctl Role", "tally_company": "Controls Co", "configure_indian_localization": False,
+            "connection_ok": True, "odoo_role": role}, **vals))
+        with patch.object(Instance, "_direct_pull", lambda inst, include_vouchers=True: 3):
+            wizard.action_start()
+        return wizard
+
+    def test_guided_setup_asks_who_keeps_the_books(self):
+        self.instance.entity_config_ids.unlink()
+        self.instance.odoo_role = "operational"
+        fresh = self.env["tally.onboarding"].create({"name": "Ctl Role"})
+        self.assertFalse(fresh.odoo_role, "a first set-up must be answered, not assumed")
+        wizard = self._guided("operational")
+        self.assertIn("vouchers and opening balances were not imported", wizard.result_html)
+        self.assertNotIn("No errors and nothing quarantined", wizard.result_html)
+        self.assertEqual(self.env["tally.onboarding"].create({"name": "Again"}).odoo_role, "operational")
+
+    def test_guided_setup_switches_directions_with_the_role(self):
+        """A connection first set up with Tally keeping the books must import once Odoo keeps them."""
+        self.instance.entity_config_ids.unlink()
+        self.instance.odoo_role = "operational"
+        self._guided("operational")
+        rows = {c.entity: c for c in self.instance.entity_config_ids}
+        self.assertEqual(rows["sales"].direction, "odoo_to_tally")
+        rows["receipt"].write({"direction": "both", "source_of_truth": "bidirectional"})
+        wizard = self._guided("full")
+        self.assertEqual(self.instance.odoo_role, "full")
+        self.assertEqual((rows["sales"].direction, rows["sales"].enabled), ("tally_to_odoo", True))
+        self.assertTrue(rows["journal"].enabled)
+        self.assertEqual(rows["receipt"].direction, "both", "a direction set by hand is kept")
+        self.assertNotIn("ot imported", wizard.result_html)
+        rows["purchase"].enabled = False
+        self.assertIn("Purchase", self._guided("full").result_html.split("Not imported")[1].split("</li>")[0])

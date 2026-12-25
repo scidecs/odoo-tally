@@ -128,7 +128,6 @@ Intent and feature terms:
 Run:
 
 ```bash
-./scripts/build_store_visuals.sh
 ./scripts/run_stage_checks.sh
 python3 -m pytest -q tests
 ```

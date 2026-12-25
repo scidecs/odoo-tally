@@ -5,17 +5,17 @@
         <field name="model">tally.mapping</field>
         <field name="arch" type="xml">
             <list string="Mappings">
-                <field name="instance_id"/>
-                <field name="entity"/>
-                <field name="tally_name" optional="show"/>
-                <field name="tally_voucher_number" optional="show"/>
-                <field name="tally_guid"/>
+                <field name="instance_id" optional="hide"/>
+                <field name="entity" width="190px"/>
+                <field name="tally_name" optional="show" width="210px"/>
+                <field name="tally_voucher_number" string="Voucher No." optional="show" width="130px"/>
+                <field name="tally_guid" optional="hide"/>
                 <field name="tally_alterid" optional="hide"/>
-                <field name="odoo_model_name"/>
-                <field name="odoo_res_id"/>
+                <field name="odoo_model_name" optional="hide"/>
+                <field name="odoo_res_id" optional="hide"/>
                 <field name="last_origin"/>
                 <field name="last_sync"/>
-                <field name="is_orphan"/>
+                <field name="is_orphan" optional="hide"/>
                 <field name="state" widget="badge"
                        decoration-success="state == 'active'"
                        decoration-warning="state == 'conflict'"
@@ -80,7 +80,7 @@
                 <filter string="Came from Tally" name="from_tally" domain="[('last_origin', '=', 'tally')]"/>
                 <filter string="Created in Odoo" name="from_odoo" domain="[('last_origin', '=', 'odoo')]"/>
                 <separator/>
-                <filter string="Orphan Records (Deleted in Tally)" name="orphans" domain="[('is_orphan', '=', True)]"/>
+                <filter string="Deleted in Tally" name="orphans" domain="[('is_orphan', '=', True)]"/>
                 <filter string="Conflicts" name="conflicts" domain="[('state', '=', 'conflict')]"/>
                 <filter string="Errors" name="errors" domain="[('state', '=', 'error')]"/>
                 <group>
