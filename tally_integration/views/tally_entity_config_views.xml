@@ -5,13 +5,13 @@
         <field name="model">tally.entity.config</field>
         <field name="arch" type="xml">
             <list string="Entity Configuration">
-                <field name="instance_id"/>
+                <field name="instance_id" optional="hide"/>
                 <field name="entity"/>
-                <field name="odoo_model_name"/>
+                <field name="odoo_model_name" optional="hide"/>
                 <field name="enabled"/>
                 <field name="direction"/>
                 <field name="source_of_truth"/>
-                <field name="last_alterid"/>
+                <field name="last_alterid" optional="hide"/>
                 <field name="last_sync"/>
             </list>
         </field>
