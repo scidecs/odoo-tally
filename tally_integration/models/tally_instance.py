@@ -282,24 +282,12 @@ class TallyInstance(models.Model):
         entities (CoA, journals, opening balances) are seeded disabled.
         """
         self.ensure_one()
-        operational = self.odoo_role == "operational"
         existing = set(self.entity_config_ids.mapped("entity"))
         commands = []
         for entity, model, sot, seq in DEFAULT_ENTITIES:
             if entity in existing:
                 continue
-            enabled = True
-            if operational:
-                if entity in self.OPERATIONAL_PUSH:
-                    sot, direction = "odoo", "odoo_to_tally"
-                else:
-                    direction, enabled = direction_for_source(sot), False
-            else:
-                direction = direction_for_source(sot)
-            if model and model not in self.env:
-                # e.g. account.group, removed in Odoo 20: keep the row visible
-                # but off, so nothing is quarantined for a model that is gone.
-                enabled = False
+            sot, direction, enabled = self._role_defaults(self.odoo_role, entity, model, sot)
             commands.append((0, 0, {
                 "entity": entity,
                 "odoo_model_name": model,
@@ -311,6 +299,37 @@ class TallyInstance(models.Model):
         if commands:
             self.write({"entity_config_ids": commands})
         return True
+
+    def _role_defaults(self, role, entity, model, sot):
+        """``(source of truth, direction, enabled)`` of an entity under an Odoo role."""
+        direction, enabled = direction_for_source(sot), True
+        if role == "operational":
+            if entity in self.OPERATIONAL_PUSH:
+                sot, direction = "odoo", "odoo_to_tally"
+            else:
+                enabled = False
+        if model and model not in self.env:
+            # e.g. account.group, removed in Odoo 20: keep the row visible
+            # but off, so nothing is quarantined for a model that is gone.
+            enabled = False
+        return sot, direction, enabled
+
+    def _change_odoo_role(self, role):
+        """Switch who keeps the books, with the sync directions that go with it.
+
+        Directions somebody set by hand (different from the old role's defaults)
+        are left alone."""
+        self.ensure_one()
+        old = self.odoo_role
+        if role == old:
+            return
+        self.odoo_role = role
+        rows = {c.entity: c for c in self.entity_config_ids}
+        for entity, model, sot, _seq in DEFAULT_ENTITIES:
+            row = rows.get(entity)
+            if row and (row.source_of_truth, row.direction) == self._role_defaults(old, entity, model, sot)[:2]:
+                new_sot, direction, enabled = self._role_defaults(role, entity, model, sot)
+                row.write({"source_of_truth": new_sot, "direction": direction, "enabled": enabled})
 
     def _tally_open_companies(self):
         """Direct mode: ``[(name, books_from_date_or_None)]`` of companies open in Tally."""
@@ -459,7 +478,7 @@ class TallyInstance(models.Model):
         self.ensure_one()
         return {
             "type": "ir.actions.act_window",
-            "name": _("Orphans (Deleted in Tally)"),
+            "name": _("Deleted in Tally"),
             "res_model": "tally.mapping",
             "view_mode": "list,form",
             "domain": [("instance_id", "=", self.id), ("is_orphan", "=", True)],
@@ -1254,7 +1273,7 @@ class TallyInstance(models.Model):
         total_orphans = sum(summary.values())
         if total_orphans > 0:
             return {
-                "name": _("Orphaned Records (Deleted in Tally)"),
+                "name": _("Records Deleted in Tally"),
                 "type": "ir.actions.act_window",
                 "res_model": "tally.mapping",
                 "view_mode": "list,form",
@@ -1264,7 +1283,7 @@ class TallyInstance(models.Model):
             return {
                 "type": "ir.actions.client", "tag": "display_notification",
                 "params": {"title": _("Reconciliation Complete"),
-                           "message": _("All mappings are consistent with Tally. Zero orphan records found."),
+                           "message": _("All mappings are consistent with Tally. No record was deleted in Tally."),
                            "type": "success", "sticky": False},
             }
 

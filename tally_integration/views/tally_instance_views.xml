@@ -101,7 +101,7 @@
                         <button name="action_view_orphans" type="object"
                                 class="oe_stat_button" icon="fa-unlink"
                                 invisible="orphan_count == 0">
-                            <field name="orphan_count" widget="statinfo" string="Orphans"/>
+                            <field name="orphan_count" widget="statinfo" string="Deleted in Tally"/>
                         </button>
                         <button name="action_view_quarantine" type="object"
                                 class="oe_stat_button" icon="fa-ban"
@@ -254,7 +254,7 @@
                             </div>
                             <div class="col-4">
                                 <div class="border rounded p-2 bg-light">
-                                    <div class="text-warning small">Orphans</div>
+                                    <div class="text-warning small">Deleted in Tally</div>
                                     <div class="fw-bold fs-5 text-warning"><field name="orphan_count"/></div>
                                 </div>
                             </div>
