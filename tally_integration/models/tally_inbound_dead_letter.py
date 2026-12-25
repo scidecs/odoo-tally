@@ -11,6 +11,7 @@ from .compat import sql_constraints
 
 class TallyInboundDeadLetter(models.Model):
     _name = "tally.inbound.dead.letter"
+    _rec_name = "record_name"
     _description = "Tally Inbound Quarantine"
     _order = "last_failed desc, id desc"
 
@@ -21,8 +22,8 @@ class TallyInboundDeadLetter(models.Model):
     entity = fields.Selection(ENTITY_SELECTION, required=True, index=True)
     record_key = fields.Char(required=True, index=True)
     record_name = fields.Char(index=True)
-    tally_guid = fields.Char(index=True)
-    tally_alterid = fields.Integer(index=True)
+    tally_guid = fields.Char(string="Tally GUID", index=True)
+    tally_alterid = fields.Integer(string="Tally AlterID", index=True)
     payload_hash = fields.Char(required=True, index=True)
     payload = fields.Text(required=True)
     error = fields.Text(required=True)
