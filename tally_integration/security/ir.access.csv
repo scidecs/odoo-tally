@@ -23,3 +23,4 @@ access_tally_discovered_company_user,tally.discovered.company.user,tally.discove
 access_tally_discovered_company_manager,tally.discovered.company.manager,tally.discovered.company,group_tally_manager,crud,
 tally_discovered_company_rule,Tally Discovered Company: multi-company,tally.discovered.company,,crud,"['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]"
 access_tally_onboarding_manager,tally.onboarding.manager,tally.onboarding,group_tally_manager,crud,
+access_tally_welcome,tally.welcome,tally.welcome,base.group_system,crud,
