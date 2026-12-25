@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from odoo import fields, models
+from odoo import api, fields, models
 from .constants import ENTITY_SELECTION
 
 
@@ -29,6 +29,12 @@ class TallySyncQueue(models.Model):
     sent_at = fields.Datetime(
         string="Agent Lease Time", copy=False, index=True,
         help="Time this item was leased to an agent. Expired leases are returned to Pending.")
+
+    @api.depends("entity", "odoo_res_id")
+    def _compute_display_name(self):
+        labels = dict(self._fields["entity"]._description_selection(self.env))
+        for rec in self:
+            rec.display_name = "%s %s" % (labels.get(rec.entity, rec.entity or ""), rec.odoo_res_id or "")
 
     def action_retry(self):
         self.write({"state": "pending", "sent_at": False, "error": False})

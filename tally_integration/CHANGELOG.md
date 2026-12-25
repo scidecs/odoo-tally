@@ -2,6 +2,37 @@
 
 All notable public changes to the Scidecs Odoo–TallyPrime integration are documented here.
 
+## 1.4.0 (18.0.1.4.0 / 19.0.1.4.0 / 20.0.1.4.0) — 2026-12-25
+
+### Fixed
+
+- **GST on imported item invoices:** when Tally sent a GST rate on the item lines, CGST, SGST and IGST were
+  imported as ordinary invoice lines. The invoice total and the ledger balances were right, but the invoice
+  showed no tax, so Odoo's tax reports missed it. GST is now recorded as Odoo tax on the account of its Tally
+  ledger. This includes invoices with several rates or exempt items, and tax ledgers without a rate in their
+  name when the item carries one. If Odoo cannot reproduce Tally's tax to the paisa, the exact Tally lines are
+  still kept, as before.
+- **Guided import on Odoo Community:** *Connect to Tally* assumed that Tally keeps the books, skipped vouchers
+  and opening balances, and still reported "No errors". It now asks *Who keeps the books?*, and the result
+  names everything that was not imported and why.
+- Changing the answer in *Connect to Tally* now also changes the sync directions that belong to it. Directions
+  you set yourself are kept.
+
+Vouchers imported by an earlier version are not changed by the upgrade. A voucher is imported again when it is
+next altered in Tally. To correct older invoices, ask hello@scidecs.com first if the GST period is already filed.
+
+### Added
+
+- After an install or upgrade from Apps, an administrator is asked once for an email or phone number for update
+  alerts and set-up help. *Skip* sends no contact details and the question is not asked again. The usage report
+  is separate and can be turned off in *Settings > Tally Prime*.
+
+### Changed
+
+- Clearer lists: wider columns in Mappings and Sync Logs, technical columns hidden until switched on, and
+  "Deleted in Tally" instead of "Orphans".
+- New store page and banner with current screens.
+
 ## 1.3.9 (18.0.1.3.9 / 19.0.1.3.9 / 20.0.1.3.9) — 2026-12-24
 
 ### Added

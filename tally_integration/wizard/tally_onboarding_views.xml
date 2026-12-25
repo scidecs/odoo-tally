@@ -48,6 +48,13 @@
                             <field name="connection_message" nolabel="1"/>
                         </div>
                         <group>
+                            <field name="odoo_role" widget="radio" required="state == 'options'"/>
+                        </group>
+                        <div class="alert alert-info" role="status" invisible="odoo_role != 'operational'">
+                            Tally stays your accounting system. Vouchers and opening balances will not be
+                            imported from Tally. Customers, items, invoices and payments go from Odoo to Tally.
+                        </div>
+                        <group>
                             <group string="Company set-up">
                                 <field name="configure_indian_localization"/>
                                 <field name="company_state_id"
@@ -60,9 +67,9 @@
                             <group string="Data">
                                 <field name="sync_coa"/>
                                 <field name="sync_masters"/>
-                                <field name="sync_opening_balance"/>
-                                <field name="sync_history"/>
-                                <field name="history_from" invisible="not sync_history"/>
+                                <field name="sync_opening_balance" invisible="odoo_role == 'operational'"/>
+                                <field name="sync_history" invisible="odoo_role == 'operational'"/>
+                                <field name="history_from" invisible="not sync_history or odoo_role == 'operational'"/>
                                 <field name="tally_books_from" invisible="not tally_books_from"/>
                                 <field name="reset_watermarks" groups="base.group_no_one"/>
                                 <field name="run_now" invisible="connection_mode != 'direct'"/>
